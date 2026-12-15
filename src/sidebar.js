@@ -1,3 +1,5 @@
+import { textWidth } from './render.js';
+
 /** Status icon, label and the name of its style in the theme. */
 export const STATUS = {
   working: { icon: '●', label: 'working', style: 'working' },
@@ -9,34 +11,64 @@ export const STATUS = {
   shell: { icon: '$', label: '', style: 'dim' },
 };
 
-/** Draws the session list in the left `width` columns. `panes` is in display order. */
-export function drawSidebar(grid, { panes, focusedId, width, height, theme: t }) {
+/** What most needs attention in a workspace, as [text, style]. */
+function badge(workspace) {
+  const waiting = workspace.count('waiting');
+  const done = workspace.count('done');
+  if (waiting) return [`${waiting} waiting`, 'waiting'];
+  if (done) return [`${done} done`, 'done'];
+  if (!workspace.started && workspace.panes.size) return ['not started', 'dim'];
+  if (workspace.count('working')) return ['●', 'working'];
+  return ['', 'dim'];
+}
+
+/** The part of a list that fits, keeping `index` visible: [first, count]. */
+function visible(length, index, room) {
+  const count = Math.max(0, Math.min(length, room));
+  return [Math.max(0, Math.min(index - count + 1, length - count)), count];
+}
+
+/** Draws the workspaces, and the sessions of the active one, in the left `width` columns. */
+export function drawSidebar(grid, { workspaces, active, width, height, theme: t }) {
   const inner = width - 1;
   grid.fill(0, 0, inner, height, t.text);
   for (let y = 0; y < height; y++) grid.set(inner, y, '│', t.border);
-  const waiting = panes.filter((p) => p.status === 'waiting').length;
-  grid.text(1, 0, 'kittmux', t.strong);
-  if (waiting) {
-    const text = `${waiting} waiting`;
-    grid.text(inner - text.length - 1, 0, text, t.waiting);
-  }
+  const line = (y, x, text, style, max = inner - x) => (y < height ? grid.text(x, y, text, style, max) : x);
 
-  // Each session takes two lines and a gap. Scroll so the focused one is visible.
-  const room = Math.max(1, Math.floor((height - 1) / 3));
-  const focused = panes.findIndex((p) => p.id === focusedId);
-  const first = Math.max(0, Math.min(focused - room + 1, panes.length - room));
-  panes.slice(first, first + room).forEach((pane, i) => {
-    const y = 2 + i * 3;
-    const on = pane.id === focusedId;
+  // Four rows are headings, buttons and a gap. Sessions get at least half of the rest.
+  const wsRoom = Math.max(1, Math.floor((height - 5) / 2));
+  const [firstWs, wsCount] = visible(workspaces.length, workspaces.indexOf(active), wsRoom);
+  let y = 0;
+  line(y++, 1, 'WORKSPACES', t.dim);
+  for (const ws of workspaces.slice(firstWs, firstWs + wsCount)) {
+    const on = ws === active;
+    const [text, style] = badge(ws);
+    const textAt = inner - textWidth(text) - 1;
+    if (on) line(y, 0, '▎', t.strongAccent);
+    line(y, 1, ws.name, on ? t.strong : t.text, Math.max(0, textAt - 2));
+    line(y, textAt, text, t[style]);
+    y++;
+  }
+  line(y, 1, '+ New workspace', t.dim);
+  y += 2;
+
+  line(y++, 1, 'SESSIONS', t.dim);
+  const { order } = active;
+  const [first, count] = visible(order.length, order.indexOf(active.focused), Math.floor((height - y - 1) / 2));
+  order.slice(first, first + count).forEach((id, i) => {
+    const pane = active.panes.get(id);
+    const on = id === active.focused;
     const { icon, label, style } = STATUS[pane.status];
-    if (y >= height) return;
-    if (on) grid.set(0, y, '▎', t.strongAccent);
-    grid.text(1, y, `${first + i + 1}`, on ? t.strongAccent : t.dim);
-    grid.text(4, y, icon, t[style]);
-    grid.text(6, y, pane.name, on ? t.strong : t.text, inner - 6);
-    if (y + 1 >= height) return;
-    if (on) grid.set(0, y + 1, '▎', t.strongAccent);
-    const end = label ? grid.text(6, y + 1, `${label} `, t[style], inner - 6) : 6;
-    if (inner - end > 3) grid.text(end, y + 1, pane.folder, t.dim, inner - end);
+    if (on) {
+      line(y, 0, '▎', t.strongAccent);
+      line(y + 1, 0, '▎', t.strongAccent);
+    }
+    line(y, 1, `${first + i + 1}`, on ? t.strongAccent : t.dim);
+    line(y, 4, icon, t[style]);
+    line(y, 6, pane.name, on ? t.strong : t.text);
+    const end = label ? line(y + 1, 6, `${label} `, t[style]) : 6;
+    if (inner - end > 3) line(y + 1, end, pane.folder, t.dim);
+    y += 2;
   });
+  line(y, 1, '+ New session', t.dim);
 }

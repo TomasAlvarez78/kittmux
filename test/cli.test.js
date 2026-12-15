@@ -106,7 +106,7 @@ test('agent status, resume, and falling back to a new conversation', unix, async
   await s.sees(/still working.*Quit\?/);
   await s.keys('n', 'ask\r');
   await s.sees(/▲ waiting for you/);
-  const id = s.saved().panes[0].conversation;
+  const id = s.saved().workspaces[0].panes[0].conversation;
   await s.keys('\x02', 'v', '5', '\r');
   await s.sees(/2 Shell/);
   // Finishing while another pane is focused shows as done.
@@ -125,12 +125,12 @@ test('agent status, resume, and falling back to a new conversation', unix, async
   const unused = setup();
   s = unused.open('claude');
   await s.sees(/args: --session-id/);
-  const first = s.saved().panes[0].conversation;
+  const first = s.saved().workspaces[0].panes[0].conversation;
   await s.quits();
   s = unused.open();
   await s.sees(/args: --session-id/);
   await s.sees(/new conversation was started/);
-  assert.notEqual(s.saved().panes[0].conversation, first);
+  assert.notEqual(s.saved().workspaces[0].panes[0].conversation, first);
   // A failure later on stays visible and can be restarted.
   await sleep(100);
   await s.keys('fail\r');
@@ -153,8 +153,78 @@ test('a second window is refused, or opens unsaved with --fresh', unix, async ()
   await sleep(100);
   await fresh.keys('q');
   assert.equal(await fresh.exited, 0);
-  assert.equal(first.saved().panes.length, 1);
+  assert.equal(first.saved().workspaces[0].panes.length, 1);
   await first.quits();
+});
+
+test('workspaces keep their own sessions, which go on running when hidden', unix, async () => {
+  const { dir, open } = setup();
+  let s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.sees(/▎Main/);
+  await s.keys('later\r');
+  await s.sees(/● working/);
+
+  await s.keys('\x02', 'N');
+  await s.sees(/New workspace ─/);
+  await s.keys('Client A', '\r');
+  await s.sees(/Client A: which folder/);
+  await s.keys('\r');
+  await s.sees(/New session ─/);
+  await s.keys('5', '\r');
+  await s.sees(/▎Client A/);
+  await s.sees(/1 Shell/);
+  assert.doesNotMatch(s.screen(), /Claude Code/);
+  // Claude finishes while hidden, and the sidebar says so.
+  await s.sees(/Main +1 done/);
+  await s.keys('\x02', 'o');
+  await s.sees(/▎Main/);
+  await s.sees(/1 Claude Code ○ idle/);
+
+  await s.keys('\x02', 'W', '\x15', 'Personal', '\r');
+  await s.sees(/▎Personal/);
+  await s.keys('\x02', 'w');
+  await s.sees(/❯ 1 Personal +1 session/);
+  await s.keys('2');
+  await s.sees(/▎Client A/);
+  await s.quits();
+  assert.deepEqual(s.saved().workspaces.map((w) => w.name), ['Personal', 'Client A']);
+
+  // Only the workspace in view starts; the other waits until it's opened.
+  s = open();
+  await s.sees(/▎Client A/);
+  await s.sees(/Personal +not started/);
+  await s.keys('\x02', 'w', '1');
+  await s.sees(/args: --resume/);
+  await s.keys('\x02', 'D');
+  await s.sees(/Close Personal and its session\?/);
+  await s.keys('y');
+  await s.sees(/▎Client A/);
+  assert.doesNotMatch(s.screen(), /Personal/);
+  await s.keys('\x02', 'D');
+  await s.sees(/only workspace/);
+  await s.quits();
+  assert.deepEqual(s.saved().workspaces.map((w) => w.name), ['Client A']);
+  assert.ok(fs.existsSync(path.join(dir, 'state')));
+});
+
+test('a layout saved by version 0.2 opens as the Main workspace', unix, async () => {
+  const { dir, open } = setup();
+  const folder = path.join(dir, 'proj');
+  const old = JSON.stringify({
+    version: 1,
+    layout: { dir: 'row', ratio: 0.5, a: { id: 1 }, b: { id: 2 } },
+    panes: [1, 2].map((id) => ({ id, agent: null, cwd: folder, conversation: null })),
+    focused: 2, zoomed: false, sidebar: true,
+  });
+  fs.mkdirSync(path.join(dir, 'state'));
+  fs.writeFileSync(path.join(dir, 'state', 'state.json'), old);
+  const s = open();
+  await s.sees(/▎Main/);
+  await s.sees(/1 Shell.*2 Shell/);
+  await s.quits();
+  assert.equal(fs.readFileSync(path.join(dir, 'state', 'state.v1.json'), 'utf8'), old);
+  assert.equal(s.saved().version, 2);
 });
 
 test('settings apply at once and survive a restart', unix, async () => {
@@ -172,8 +242,8 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('j', 'j', 'l', '\x1b');
   await s.sees(/Ctrl\+A then \?/);
   const checkColours = () => {
-    assert.equal(cell(s, 1, 0).getBgColor(), 0x181825); // Sidebar: Mantle
-    assert.equal(cell(s, 1, 0).getFgColor(), 0xcdd6f4); // Text
+    assert.equal(cell(s, 1, 1).getBgColor(), 0x181825); // Sidebar: Mantle
+    assert.equal(cell(s, 1, 1).getFgColor(), 0xcdd6f4); // Text
     assert.equal(cell(s, 26, 0).getBgColor(), 0x1e1e2e); // Title row: Base
     assert.equal(cell(s, 26, 0).getFgColor(), 0xcba6f7); // Mauve
   };
@@ -206,7 +276,7 @@ test('closing the window saves the layout and stops the sessions', unix, async (
   process.kill(s.pty.pid, 'SIGHUP');
   assert.equal(await Promise.race([s.exited, sleep(8000, 'timeout')]), 0);
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-  assert.equal(s.saved().panes.length, 1);
+  assert.equal(s.saved().workspaces[0].panes.length, 1);
 });
 
 test('rejects unknown commands', async () => {

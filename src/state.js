@@ -1,10 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { findAgent } from './agents/index.js';
 import { leaves } from './layout.js';
 import { stateDir } from './platform.js';
 
-const VERSION = 1;
+const VERSION = 2;
 
 function isLayout(node) {
   if (!node || typeof node !== 'object') return false;
@@ -13,23 +14,39 @@ function isLayout(node) {
     && isLayout(node.a) && isLayout(node.b);
 }
 
-function validate(state) {
-  if (state?.version !== VERSION || !Array.isArray(state.panes)) throw new Error('unknown format');
-  for (const p of state.panes) {
-    if (!Number.isInteger(p.id) || typeof p.cwd !== 'string') throw new Error('bad pane');
+/** Tidies a workspace name. Returns '' if nothing usable is left. */
+export const cleanName = (name) => name.replace(/\p{Cc}/gu, '').trim().slice(0, 40);
+
+function checkWorkspace(w) {
+  if (!Number.isInteger(w?.id) || !Array.isArray(w.panes)) throw new Error('bad workspace');
+  if (typeof w.name !== 'string' || !cleanName(w.name) || typeof w.cwd !== 'string') throw new Error('bad workspace name or folder');
+  for (const p of w.panes) {
+    if (!Number.isInteger(p?.id) || typeof p.cwd !== 'string') throw new Error('bad pane');
     if (p.agent !== null && !findAgent(p.agent)) throw new Error(`unknown tool ${p.agent}`);
     // Conversation ids become command arguments, so accept nothing but a UUID.
     if (p.conversation !== null && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(p.conversation)) {
       throw new Error('bad conversation id');
     }
   }
-  if (state.layout !== null && !isLayout(state.layout)) throw new Error('bad layout');
+  if (w.layout !== null && !isLayout(w.layout)) throw new Error('bad layout');
   const ids = (list) => [...list].sort((a, b) => a - b).join();
-  if (ids(leaves(state.layout)) !== ids(state.panes.map((p) => p.id))) throw new Error('layout and panes differ');
+  if (ids(leaves(w.layout)) !== ids(w.panes.map((p) => p.id))) throw new Error('layout and panes differ');
+}
+
+function validate(state) {
+  if (state?.version !== VERSION || !Array.isArray(state.workspaces) || !state.workspaces.length) throw new Error('unknown format');
+  state.workspaces.forEach(checkWorkspace);
+  if (new Set(state.workspaces.map((w) => w.id)).size !== state.workspaces.length) throw new Error('repeated workspace');
   return state;
 }
 
-/** Saves the layout and which conversation each pane had. Never what was on screen. */
+/** Version 1 had a single set of panes and kept the sidebar switch here. */
+function upgrade({ layout, panes, focused, zoomed }) {
+  const cwd = panes?.[0]?.cwd ?? os.homedir();
+  return { version: VERSION, active: 1, workspaces: [{ id: 1, name: 'Main', cwd, layout, panes, focused, zoomed }] };
+}
+
+/** Saves the workspaces and which conversation each pane had. Never what was on screen. */
 export class Store {
   constructor(dir = stateDir()) {
     this.dir = dir;
@@ -61,7 +78,7 @@ export class Store {
     this.locked = false;
   }
 
-  /** Returns { state, problem }. A file that can't be used is kept aside. */
+  /** Returns { state, problem, sidebarHidden }. A file that can't be used is kept aside. */
   load() {
     let raw;
     try {
@@ -71,7 +88,11 @@ export class Store {
       throw error;
     }
     try {
-      return { state: validate(JSON.parse(raw)) };
+      const saved = JSON.parse(raw);
+      if (saved?.version !== 1) return { state: validate(saved) };
+      const state = validate(upgrade(saved));
+      fs.writeFileSync(path.join(this.dir, 'state.v1.json'), raw, { mode: 0o600 });
+      return { state, sidebarHidden: saved.sidebar === false };
     } catch (error) {
       const aside = `${this.file}.bad`;
       fs.renameSync(this.file, aside);

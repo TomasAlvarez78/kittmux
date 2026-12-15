@@ -4,6 +4,7 @@ import path from 'node:path';
 import { keyName } from './input.js';
 import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
+import { cleanName } from './state.js';
 
 /** Draws a centred box and returns where its content starts. */
 function box(grid, t, title, width, height) {
@@ -52,12 +53,47 @@ export function completeFolder(text, base) {
   return text.slice(0, start) + common + (names.length === 1 ? path.sep : '');
 }
 
+const isFolder = (folder) => fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/** One line of editable text. With `base`, it's a folder path relative to it. */
+class TextField {
+  constructor(value, base = null) {
+    this.value = value;
+    this.base = base;
+  }
+
+  input(token) {
+    if (token.type === 'paste') this.#type(token.text.split(/[\r\n]/)[0]);
+    if (token.type !== 'key') return;
+    const key = keyName(token.raw);
+    if (key === 'tab' && this.base !== null) this.value = completeFolder(this.value, this.base);
+    else if (key === 'backspace') this.value = [...this.value].slice(0, -1).join('');
+    else if (key === 'ctrl+u') this.value = '';
+    else this.#type(token.raw);
+  }
+
+  #type(text) {
+    if (!/\p{Cc}/u.test(text)) this.value += text; // Ignores arrows and other control keys.
+  }
+
+  get folder() {
+    return resolveFolder(this.value, this.base);
+  }
+
+  draw(grid, t, x, y, w) {
+    const shown = fit(this.value, w - 3, true);
+    grid.text(x, y, `❯ ${shown}`, t.text, w);
+    grid.cursor = { x: x + 2 + textWidth(shown), y };
+  }
+}
+
+const FOLDER_HINT = 'Enter to open · Tab to complete · Ctrl+U to clear · Esc to go back';
+
 /** Asks for a tool, then a folder. `choices` is [{ id, name, installed }]. */
 export class Picker {
   constructor({ choices, cwd, onDone }) {
     this.choices = choices;
-    this.base = cwd;
-    this.folder = cwd;
+    this.field = new TextField(cwd, cwd);
     this.onDone = onDone;
     this.index = Math.max(0, choices.findIndex((c) => c.installed));
     this.step = 'tool';
@@ -67,13 +103,19 @@ export class Picker {
   /** Returns true when the dialog should close. */
   input(token) {
     this.error = '';
-    if (token.type === 'paste') {
-      if (this.step === 'folder') this.#type(token.text.split(/[\r\n]/)[0]);
-      return false;
-    }
-    const key = keyName(token.raw);
+    const key = token.type === 'key' ? keyName(token.raw) : '';
     if (key === 'ctrl+c') return true;
-    return this.step === 'tool' ? this.#toolKey(key) : this.#folderKey(key, token.raw);
+    if (this.step === 'tool') return this.#toolKey(key);
+    if (key === 'esc') this.step = 'tool';
+    else if (key === 'enter') {
+      const { folder } = this.field;
+      if (isFolder(folder)) {
+        this.onDone(this.choices[this.index].id, folder);
+        return true;
+      }
+      this.error = 'That folder doesn\'t exist';
+    } else this.field.input(token);
+    return false;
   }
 
   #toolKey(key) {
@@ -90,26 +132,6 @@ export class Picker {
     return false;
   }
 
-  #folderKey(key, raw) {
-    if (key === 'esc') this.step = 'tool';
-    else if (key === 'enter') {
-      const folder = resolveFolder(this.folder, this.base);
-      if (fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
-        this.onDone(this.choices[this.index].id, folder);
-        return true;
-      }
-      this.error = 'That folder doesn\'t exist';
-    } else if (key === 'tab') this.folder = completeFolder(this.folder, this.base);
-    else if (key === 'backspace') this.folder = [...this.folder].slice(0, -1).join('');
-    else if (key === 'ctrl+u') this.folder = '';
-    else this.#type(raw);
-    return false;
-  }
-
-  #type(text) {
-    if (!/\p{Cc}/u.test(text)) this.folder += text; // Ignores arrows and other control keys.
-  }
-
   draw(grid, t) {
     if (this.step === 'tool') {
       const { x, y, w } = box(grid, t, 'New session', 46, this.choices.length + 5);
@@ -121,10 +143,84 @@ export class Picker {
       return;
     }
     const { x, y, w } = box(grid, t, `${this.choices[this.index].name}: which folder?`, 70, 6);
-    const shown = fit(this.folder, w - 3, true);
-    grid.text(x, y + 1, `❯ ${shown}`, t.text, w);
-    grid.text(x, y + 3, this.error || 'Enter to open · Tab to complete · Ctrl+U to clear · Esc to go back', this.error ? t.error : t.dim, w);
-    grid.cursor = { x: x + 2 + textWidth(shown), y: y + 1 };
+    this.field.draw(grid, t, x, y + 1, w);
+    grid.text(x, y + 3, this.error || FOLDER_HINT, this.error ? t.error : t.dim, w);
+  }
+}
+
+/** Asks for a workspace's name and, when `cwd` is given, its folder. */
+export class WorkspaceForm {
+  constructor({ title, name = '', cwd = null, onDone }) {
+    this.title = title;
+    this.name = new TextField(name);
+    this.folder = cwd === null ? null : new TextField(cwd, cwd);
+    this.onDone = onDone;
+    this.step = 'name';
+    this.error = '';
+  }
+
+  input(token) {
+    this.error = '';
+    const key = token.type === 'key' ? keyName(token.raw) : '';
+    if (key === 'ctrl+c') return true;
+    if (key === 'esc') {
+      if (this.step === 'name') return true;
+      this.step = 'name';
+    } else if (key !== 'enter') this[this.step].input(token);
+    else if (!cleanName(this.name.value)) this.error = 'Type a name first';
+    else if (this.step === 'name' && this.folder) this.step = 'folder';
+    else if (this.folder && !isFolder(this.folder.folder)) this.error = 'That folder doesn\'t exist';
+    else {
+      this.onDone(cleanName(this.name.value), this.folder?.folder);
+      return true;
+    }
+    return false;
+  }
+
+  draw(grid, t) {
+    const asksName = this.step === 'name';
+    const { x, y, w } = box(grid, t, asksName ? this.title : `${cleanName(this.name.value)}: which folder?`, 70, 6);
+    this[this.step].draw(grid, t, x, y + 1, w);
+    const hint = asksName ? 'Type a name · Enter to continue · Esc to cancel' : FOLDER_HINT;
+    grid.text(x, y + 3, this.error || hint, this.error ? t.error : t.dim, w);
+  }
+}
+
+/** Chooses a workspace. */
+export class WorkspaceList {
+  constructor({ workspaces, active, onDone }) {
+    this.workspaces = workspaces;
+    this.index = workspaces.indexOf(active);
+    this.onDone = onDone;
+  }
+
+  input(token) {
+    const key = token.type === 'key' ? keyName(token.raw) : '';
+    const n = this.workspaces.length;
+    if (['esc', 'q', 'ctrl+c'].includes(key)) return true;
+    if (key === 'up' || key === 'k') this.index = (this.index + n - 1) % n;
+    if (key === 'down' || key === 'j') this.index = (this.index + 1) % n;
+    const number = Number(key);
+    const direct = number >= 1 && number <= Math.min(n, 9);
+    if (direct) this.index = number - 1;
+    if (!direct && key !== 'enter') return false;
+    this.onDone(this.workspaces[this.index]);
+    return true;
+  }
+
+  draw(grid, t) {
+    const { x, y, w, h } = box(grid, t, 'Workspaces', 56, this.workspaces.length + 5);
+    const room = Math.max(1, h - 3);
+    const first = Math.max(0, Math.min(this.index - room + 1, this.workspaces.length - room));
+    this.workspaces.slice(first, first + room).forEach((ws, i) => {
+      const at = first + i;
+      const on = at === this.index;
+      const count = ws.panes.size === 1 ? '1 session' : `${ws.panes.size} sessions`;
+      const number = at < 9 ? at + 1 : ' ';
+      grid.text(x, y + i, `${on ? '❯' : ' '} ${number} ${ws.name}`, on ? t.strongAccent : t.text, w - count.length - 1);
+      grid.text(x + w - count.length, y + i, count, t.dim);
+    });
+    if (h >= 4) grid.text(x, y + h - 1, 'Enter to open · Esc to cancel', t.dim, w);
   }
 }
 
@@ -156,6 +252,8 @@ const KEYS = [
   ['z', 'zoom the current pane'],
   ['r', 'resize (arrows, then Esc)'],
   ['e', 'scroll back (arrows, PgUp, then Esc)'],
+  ['w', 'choose a workspace'],
+  ['N  W  D', 'new, rename or close a workspace'],
   ['b', 'show or hide the sidebar'],
   ['x', 'close the current pane'],
   ['s', 'settings'],

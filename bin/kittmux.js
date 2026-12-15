@@ -47,7 +47,8 @@ async function main(args) {
     if (other) options.note = 'This window won\'t be saved, because another kittmux is open';
     else if (fresh) store.backup();
     else {
-      const { state, problem } = store.load();
+      const { state, problem, sidebarHidden } = store.load();
+      if (sidebarHidden) settings.set('sidebar', false);
       options.state = state;
       if (problem) options.note = problem;
     }

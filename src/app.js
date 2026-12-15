@@ -1,13 +1,15 @@
 import { agents } from './agents/index.js';
-import { Confirm, Help, Picker, SettingsDialog } from './dialogs.js';
+import {
+  Confirm, Help, Picker, SettingsDialog, WorkspaceForm, WorkspaceList,
+} from './dialogs.js';
 import { InputParser, encode, keyName } from './input.js';
 import { findExecutable } from './launch.js';
 import * as layout from './layout.js';
-import { Pane } from './pane.js';
 import { isWindows } from './platform.js';
 import { Grid, diff, fit } from './render.js';
 import { STATUS, drawSidebar } from './sidebar.js';
 import { createTheme } from './theme.js';
+import { Workspace } from './workspace.js';
 
 const FRAME = 16;
 const DIRECTIONS = {
@@ -18,10 +20,8 @@ const ENTER = '\x1b[?1049h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmux\x07';
 const LEAVE = '\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?25h\x1b[?1049l';
 
 export class App {
-  #panes = new Map();
-  #tree = null;
-  #focused = null;
-  #zoomed = false;
+  #workspaces = [];
+  #active = null;
   #theme = null;
   #mode = 'normal'; // normal, prefix, resize or scroll
   #dialog = null;
@@ -46,7 +46,6 @@ export class App {
   /** Runs until the user quits. `open` is a tool to start straight away. */
   async run({ state = null, note = '', open = null, cwd = process.cwd() }) {
     const { stdin, stdout } = this;
-    this.cwd = cwd;
     const parser = new InputParser((token) => this.#input(token));
     const onInput = (data) => parser.push(data);
     const onResize = () => {
@@ -80,9 +79,11 @@ export class App {
         await new Promise((resolve) => { setTimeout(resolve, 80); });
       }
       if (note) this.#say(note, 10_000);
-      if (state) this.#restore(state);
+      const saved = state ?? { active: 1, workspaces: [{ id: 1, name: 'Main', cwd }] };
+      for (const w of saved.workspaces) this.#addWorkspace(w);
+      this.#activate(this.#workspaces.find((w) => w.id === saved.active) ?? this.#workspaces[0]);
       if (open) this.#open(open, cwd);
-      else if (!this.#panes.size) this.#pick();
+      else if (!this.#active.panes.size) this.#pick();
       this.#draw();
       await this.#done.promise;
     } finally {
@@ -106,32 +107,84 @@ export class App {
   quit() {
     this.#quitting ??= (async () => {
       this.#save();
-      await Promise.allSettled([...this.#panes.values()].map((p) => p.close()));
+      await Promise.allSettled(this.#allPanes().map((p) => p.close()));
       this.#done.resolve();
     })();
     return this.#quitting;
   }
 
-  // ---- Sessions ----
+  // ---- Workspaces and sessions ----
 
-  #restore(state) {
-    this.#tree = state.layout;
-    this.#zoomed = state.zoomed === true;
-    for (const saved of state.panes) this.#track(new Pane(saved));
-    this.#focused = this.#panes.has(state.focused) ? state.focused : layout.leaves(this.#tree)[0] ?? null;
-    this.#arrange();
-    const key = (p) => `${p.agent?.id} ${p.cwd}`;
-    for (const pane of this.#panes.values()) {
-      const shared = [...this.#panes.values()].filter((p) => key(p) === key(pane)).length > 1;
-      this.#start(pane, { resume: pane.conversation !== null, shared });
-      if (shared && pane.agent?.sharedHint) this.#say(pane.agent.sharedHint, 10_000);
+  #allPanes() {
+    return this.#workspaces.flatMap((w) => [...w.panes.values()]);
+  }
+
+  #addWorkspace(saved) {
+    const ws = new Workspace(saved);
+    this.#workspaces.push(ws);
+    for (const pane of ws.panes.values()) this.#track(ws, pane);
+    return ws;
+  }
+
+  /** Shows a workspace. Its sessions start the first time. */
+  #activate(ws) {
+    this.#active = ws;
+    this.#mode = 'normal';
+    this.#updateFocus();
+    if (!ws.started) {
+      ws.started = true;
+      const key = (p) => `${p.agent?.id} ${p.cwd}`;
+      for (const pane of ws.panes.values()) {
+        const shared = this.#allPanes().filter((p) => key(p) === key(pane)).length > 1;
+        this.#start(ws, pane, { resume: pane.conversation !== null, shared });
+        if (shared && pane.agent?.sharedHint) this.#say(pane.agent.sharedHint, 10_000);
+      }
     }
-    this.#focus(this.#focused);
+    this.#arrange();
     this.#save();
   }
 
-  #track(pane) {
-    this.#panes.set(pane.id, pane);
+  #newWorkspace() {
+    this.#dialog = new WorkspaceForm({
+      title: 'New workspace',
+      cwd: this.#active.cwd,
+      onDone: (name, cwd) => {
+        const id = Math.max(...this.#workspaces.map((w) => w.id)) + 1;
+        this.#activate(this.#addWorkspace({ id, name, cwd }));
+        this.#pick();
+      },
+    });
+  }
+
+  #renameWorkspace(ws) {
+    this.#dialog = new WorkspaceForm({
+      title: 'Rename workspace',
+      name: ws.name,
+      onDone: (name) => {
+        ws.name = name;
+        this.#save();
+      },
+    });
+  }
+
+  #closeWorkspace(ws) {
+    if (this.#workspaces.length === 1) {
+      this.#say('This is the only workspace, so it can\'t be closed');
+      return;
+    }
+    const close = () => {
+      const i = this.#workspaces.indexOf(ws);
+      this.#workspaces.splice(i, 1);
+      for (const pane of ws.panes.values()) pane.close();
+      if (ws === this.#active) this.#activate(this.#workspaces[Math.min(i, this.#workspaces.length - 1)]);
+      else this.#save();
+    };
+    const n = ws.panes.size;
+    if (!n) close();
+    else this.#dialog = new Confirm(`Close ${ws.name} and its ${n === 1 ? 'session' : `${n} sessions`}?`, close);
+  }
+
+  #track(ws, pane) {
     pane.on('change', () => this.#draw());
     pane.on('clipboard', (data) => this.stdout.write(`\x1b]52;${data}\x07`));
     pane.on('waiting', () => this.settings.get('bellWaiting') && this.stdout.write('\x07'));
@@ -140,61 +193,57 @@ export class App {
       this.#say(`${pane.name}: nothing to resume, so a new conversation was started`);
       this.#save();
     });
-    pane.on('finished', () => this.#remove(pane));
+    pane.on('finished', () => this.#remove(ws, pane));
   }
 
-  #start(pane, options = {}) {
-    const { w, h } = this.#inner(pane.id);
+  #start(ws, pane, options = {}) {
+    const { w, h } = this.#inner(ws, pane.id);
     pane.start({ cols: w, rows: h, colors: this.#colors, ...options });
   }
 
   #open(agent, cwd, dir = null) {
-    const { panes } = this.#place();
-    const spot = dir ? { id: this.#focused, dir } : layout.bestSplit(panes, this.#focused);
-    if (this.#tree && (!spot || !layout.canSplit(panes.get(spot.id), spot.dir))) {
+    const ws = this.#active;
+    const { panes } = this.#place(ws);
+    const spot = dir ? { id: ws.focused, dir } : layout.bestSplit(panes, ws.focused);
+    if (ws.tree && (!spot || !layout.canSplit(panes.get(spot.id), spot.dir))) {
       this.#say('No room for another pane. Make the window bigger or close one.');
       return;
     }
-    const id = Math.max(0, ...this.#panes.keys()) + 1;
-    const pane = new Pane({ id, agent: agent === 'shell' ? null : agent, cwd });
-    this.#tree = layout.split(this.#tree, spot?.id, spot?.dir, id);
-    this.#track(pane);
+    const pane = ws.add({ agent: agent === 'shell' ? null : agent, cwd }, spot);
+    this.#track(ws, pane);
     this.#arrange();
-    this.#start(pane);
-    this.#focus(id);
+    this.#start(ws, pane);
+    this.#focus(pane.id);
     this.#save();
   }
 
-  #remove(pane) {
-    if (this.#quitting || !this.#panes.has(pane.id)) return;
-    const order = layout.leaves(this.#tree);
-    const i = order.indexOf(pane.id);
-    this.#tree = layout.remove(this.#tree, pane.id);
-    this.#panes.delete(pane.id);
+  #remove(ws, pane) {
+    if (this.#quitting || ws.panes.get(pane.id) !== pane) return;
+    if (ws === this.#active && ws.focused === pane.id) this.#mode = 'normal';
+    ws.remove(pane);
     pane.close();
-    if (this.#focused === pane.id) {
-      this.#mode = 'normal';
-      this.#focus(order[i + 1] ?? order[i - 1] ?? null);
-    }
+    this.#updateFocus();
     this.#arrange();
     this.#save();
   }
 
   #focus(id) {
-    this.#focused = id;
-    for (const pane of this.#panes.values()) pane.focus(pane.id === id);
-    if (this.#zoomed) this.#arrange();
+    this.#active.focused = id;
+    this.#updateFocus();
+    if (this.#active.zoomed) this.#arrange();
     this.#draw();
+  }
+
+  /** Tells every pane whether it's the one being looked at. */
+  #updateFocus() {
+    for (const ws of this.#workspaces) {
+      for (const pane of ws.panes.values()) pane.focus(ws === this.#active && pane.id === ws.focused);
+    }
   }
 
   #save() {
     try {
-      this.store?.save({
-        layout: this.#tree,
-        panes: [...this.#panes.values()].map((p) => p.saved()),
-        focused: this.#focused,
-        zoomed: this.#zoomed,
-      });
+      this.store?.save({ active: this.#active.id, workspaces: this.#workspaces.map((w) => w.saved()) });
     } catch (error) {
       this.#say(`Couldn't save the layout: ${error.message}`);
     }
@@ -212,20 +261,23 @@ export class App {
     return { x, y: 0, w: Math.max(1, this.stdout.columns - x), h: Math.max(1, this.stdout.rows - 1) };
   }
 
-  #place() {
-    return layout.place(this.#tree, this.#area());
+  #place(ws = this.#active) {
+    return layout.place(ws.tree, this.#area());
   }
 
   /** The part of a pane below its title row. */
-  #inner(id) {
-    const r = this.#zoomed && id === this.#focused ? this.#area() : this.#place().panes.get(id);
+  #inner(ws, id) {
+    const r = ws.zoomed && id === ws.focused ? this.#area() : this.#place(ws).panes.get(id);
     return { x: r.x, y: r.y + 1, w: Math.max(2, r.w), h: Math.max(1, r.h - 1) };
   }
 
+  /** Gives every pane its size, including those in hidden workspaces. */
   #arrange() {
-    for (const pane of this.#panes.values()) {
-      const { w, h } = this.#inner(pane.id);
-      pane.resize(w, h);
+    for (const ws of this.#workspaces) {
+      for (const pane of ws.panes.values()) {
+        const { w, h } = this.#inner(ws, pane.id);
+        pane.resize(w, h);
+      }
     }
     this.#draw();
   }
@@ -247,13 +299,14 @@ export class App {
       this.#mode = 'normal';
       if (token.type === 'key') this.#command(token.raw);
     } else if (token.raw === this.settings.get('prefix')) {
-      const pane = this.#panes.get(this.#focused);
+      const { pane } = this.#active;
       if (pane) pane.scroll = 0;
       this.#mode = 'prefix';
     } else if (this.#mode === 'resize') {
       const direction = DIRECTIONS[keyName(token.raw)];
       if (direction) {
-        this.#tree = layout.resize(this.#tree, this.#focused, direction);
+        const ws = this.#active;
+        ws.tree = layout.resize(ws.tree, ws.focused, direction);
         this.#arrange();
       } else {
         this.#mode = 'normal';
@@ -268,20 +321,20 @@ export class App {
   }
 
   #send(token) {
-    const pane = this.#panes.get(this.#focused);
+    const { pane } = this.#active;
     if (!pane) {
       if (token.type === 'key') this.#command(token.raw); // Nothing is open, so skip the command key.
     } else if (pane.session) {
       pane.write(encode(token, pane.session.term.modes));
     } else if (keyName(token.raw) === 'enter') {
-      this.#start(pane, { resume: pane.conversation !== null, shared: true });
+      this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
       this.#save();
     }
   }
 
   #scrollKey(token) {
-    const pane = this.#panes.get(this.#focused);
-    const page = this.#inner(pane.id).h - 1;
+    const { pane } = this.#active;
+    const page = this.#inner(this.#active, pane.id).h - 1;
     const moves = {
       up: 1, k: 1, down: -1, j: -1, pageup: page, pagedown: -page, home: Infinity, end: -Infinity, g: Infinity, G: -Infinity,
     };
@@ -295,7 +348,7 @@ export class App {
 
   #command(raw) {
     const key = keyName(raw);
-    const pane = this.#panes.get(this.#focused);
+    const { pane } = this.#active;
     const direction = DIRECTIONS[key];
     if (key === 'c') this.#pick();
     else if (key === '?') this.#dialog = new Help(this.settings.label('prefix'));
@@ -305,9 +358,16 @@ export class App {
       this.settings.step('sidebar', 1);
       this.#settingChanged('sidebar');
     } else if (/^[1-9]$/.test(key)) {
-      const id = layout.leaves(this.#tree)[key - 1];
+      const id = this.#active.order[key - 1];
       if (id !== undefined) this.#focus(id);
     } else if (key === 'o') this.#nextNeedingAttention();
+    else if (key === 'w') {
+      this.#dialog = new WorkspaceList({
+        workspaces: this.#workspaces, active: this.#active, onDone: (ws) => this.#activate(ws),
+      });
+    } else if (key === 'N') this.#newWorkspace();
+    else if (key === 'W') this.#renameWorkspace(this.#active);
+    else if (key === 'D') this.#closeWorkspace(this.#active);
     else if (!pane) return;
     else if (raw === this.settings.get('prefix')) pane.write(raw);
     else if (key === 'v') this.#pick('row');
@@ -318,11 +378,11 @@ export class App {
       if (pane.session?.term.buffer.active.baseY) this.#mode = 'scroll';
       else this.#say('Nothing to scroll back to. This program may have its own scrolling.');
     } else if (key === 'z') {
-      this.#zoomed = !this.#zoomed;
+      this.#active.zoomed = !this.#active.zoomed;
       this.#arrange();
       this.#save();
     } else if (direction) {
-      const id = layout.neighbour(this.#place().panes, this.#focused, direction);
+      const id = layout.neighbour(this.#place().panes, pane.id, direction);
       if (id !== null) this.#focus(id);
     }
   }
@@ -342,16 +402,20 @@ export class App {
   }
 
   #nextNeedingAttention() {
-    const order = layout.leaves(this.#tree);
-    const at = order.indexOf(this.#focused);
-    const next = [...order.slice(at + 1), ...order.slice(0, Math.max(0, at))];
-    const id = ['waiting', 'done'].flatMap((s) => next.filter((n) => this.#panes.get(n).status === s))[0];
-    if (id === undefined) this.#say('No other session needs you');
-    else this.#focus(id);
+    const all = this.#workspaces.flatMap((ws) => ws.order.map((id) => ({ ws, pane: ws.panes.get(id) })));
+    const at = all.findIndex(({ pane }) => pane === this.#active.pane);
+    const next = [...all.slice(at + 1), ...all.slice(0, Math.max(0, at))];
+    const found = next.find(({ pane }) => pane.status === 'waiting') ?? next.find(({ pane }) => pane.status === 'done');
+    if (!found) {
+      this.#say('No other session needs you');
+      return;
+    }
+    if (found.ws !== this.#active) this.#activate(found.ws);
+    this.#focus(found.pane.id);
   }
 
   #pick(dir = null) {
-    if (dir && !layout.canSplit(this.#place().panes.get(this.#focused), dir)) {
+    if (dir && !layout.canSplit(this.#place().panes.get(this.#active.focused), dir)) {
       this.#say('This pane is too small to split that way');
       return;
     }
@@ -360,18 +424,19 @@ export class App {
         ...agents.map((a) => ({ id: a.id, name: a.name, installed: findExecutable(a.command) !== null })),
         { id: 'shell', name: 'Shell', installed: true },
       ],
-      cwd: this.#panes.get(this.#focused)?.cwd ?? this.cwd,
+      cwd: this.#active.pane?.cwd ?? this.#active.cwd,
       onDone: (agent, cwd) => this.#open(agent, cwd, dir),
     });
   }
 
   #askClose(pane) {
-    if (pane.status !== 'working') this.#remove(pane);
-    else this.#dialog = new Confirm(`${pane.name} is still working. Close it?`, () => this.#remove(pane));
+    const ws = this.#active;
+    if (pane.status !== 'working') this.#remove(ws, pane);
+    else this.#dialog = new Confirm(`${pane.name} is still working. Close it?`, () => this.#remove(ws, pane));
   }
 
   #askQuit() {
-    const working = [...this.#panes.values()].filter((p) => p.status === 'working').length;
+    const working = this.#allPanes().filter((p) => p.status === 'working').length;
     if (!working) this.quit();
     else {
       const who = working === 1 ? '1 session is' : `${working} sessions are`;
@@ -411,10 +476,11 @@ export class App {
   #compose() {
     const { columns, rows } = this.stdout;
     const grid = new Grid(columns, rows);
-    const order = layout.leaves(this.#tree);
+    const ws = this.#active;
+    const { order } = ws;
     const { panes, dividers } = this.#place();
-    if (this.#zoomed && this.#focused !== null) {
-      this.#drawPane(grid, this.#focused, this.#area(), order);
+    if (ws.zoomed && ws.focused !== null) {
+      this.#drawPane(grid, ws.focused, this.#area(), order);
     } else {
       for (const d of dividers) for (let y = d.y; y < d.y + d.h; y++) grid.set(d.x, y, '│', this.#theme.main.border);
       for (const [id, rect] of panes) this.#drawPane(grid, id, rect, order);
@@ -426,8 +492,8 @@ export class App {
     }
     if (this.#sidebarWidth) {
       drawSidebar(grid, {
-        panes: order.map((id) => this.#panes.get(id)),
-        focusedId: this.#focused,
+        workspaces: this.#workspaces,
+        active: ws,
         width: this.#sidebarWidth,
         height: rows - 1,
         theme: this.#theme.sidebar,
@@ -442,8 +508,8 @@ export class App {
   }
 
   #drawPane(grid, id, rect, order) {
-    const pane = this.#panes.get(id);
-    const on = id === this.#focused;
+    const pane = this.#active.panes.get(id);
+    const on = id === this.#active.focused;
     const t = this.#theme.main;
     const { icon, label, style } = STATUS[pane.status];
     const right = rect.x + rect.w;
@@ -472,10 +538,10 @@ export class App {
   }
 
   #drawFooter(grid, y) {
-    const pane = this.#panes.get(this.#focused);
+    const { pane } = this.#active;
     const hints = {
-      normal: `${this.settings.label('prefix')} then ? for keys · s for settings`,
-      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · z zoom · r resize · e scroll · b sidebar · s settings · x close · q quit',
+      normal: `${this.settings.label('prefix')} then ? for keys`,
+      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · w workspaces · z zoom · r resize · e scroll · s settings · x close · q quit · ? all keys',
       resize: 'RESIZE  arrows or hjkl to move the divider · Esc when done',
       scroll: `SCROLL  ${pane?.scroll ?? 0} lines back · arrows, PgUp, PgDn · Esc to return`,
     };
@@ -484,6 +550,10 @@ export class App {
     grid.fill(0, y, grid.cols, 1, t.text);
     const text = this.#note && !on ? this.#note : hints[this.#mode];
     grid.text(1, y, text, this.#note ? t.note : t.dim, grid.cols - 2);
-    if (this.#zoomed && !on) grid.text(grid.cols - 7, y, 'ZOOMED', t.strongAccent);
+    if (on) return;
+    const gear = ' ⚙ Settings ';
+    const x = grid.cols - gear.length;
+    grid.text(x, y, gear, t.text);
+    if (this.#active.zoomed) grid.text(x - 8, y, ' ZOOMED ', t.strongAccent);
   }
 }
