@@ -91,7 +91,7 @@ const clamp = (ratio) => Math.min(0.9, Math.max(0.1, ratio));
 export function drag(node, { dir, area, path }, x, y) {
   const ratio = clamp(dir === 'row' ? (x - area.x) / (area.w - 1) : (y - area.y) / area.h);
   const visit = (n, rest) => {
-    if (!n?.dir) return n; // That split has gone.
+    if (!n?.dir || (!rest && n.dir !== dir)) return n; // That split has gone.
     return rest ? { ...n, [rest[0]]: visit(n[rest[0]], rest.slice(1)) } : { ...n, ratio };
   };
   return visit(node, path);

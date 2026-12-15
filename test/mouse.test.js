@@ -51,6 +51,8 @@ test('dragging a handle puts it under the pointer', () => {
   for (const x of [30, 47, 90]) assert.equal(find(drag(tree, find(tree, 'row'), x, 5), 'row').x, x);
   for (const y of [8, 21, 30]) assert.equal(find(drag(tree, find(tree, 'col'), 70, y), 'col').y, y);
   assert.deepEqual(drag({ id: 1 }, find(tree, 'col'), 70, 8), { id: 1 });
+  // The split being dragged was replaced by one in the other direction.
+  assert.equal(drag(tree, { ...find(tree, 'col'), path: '' }, 70, 8), tree);
 });
 
 test('the topmost clickable area wins', () => {

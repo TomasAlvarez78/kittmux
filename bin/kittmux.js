@@ -7,7 +7,7 @@ Usage:
                           (claude, copilot, codex, agy or shell)
   kittmux --fresh         Start empty instead of reopening saved sessions
   kittmux doctor          Check that kittmux works on this computer
-  kittmux doctor --keys   Show what each key press sends
+  kittmux doctor --keys   Show what each key press and click sends
 
 Inside kittmux, press Ctrl+B then ? for the keys.`;
 

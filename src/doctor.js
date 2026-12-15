@@ -1,7 +1,9 @@
 import os from 'node:os';
 import { agents } from './agents/index.js';
 import { resolveCommand, resolveShell } from './launch.js';
-import { stateDir } from './platform.js';
+import { InputParser } from './input.js';
+import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
+import { isWindows, stateDir } from './platform.js';
 import { Session } from './session.js';
 
 const sleep = (ms, value) => new Promise((resolve) => { setTimeout(resolve, ms, value); });
@@ -56,7 +58,10 @@ export async function doctor() {
 
   console.log('System');
   report('info', 'OS', `${process.platform} ${process.arch} ${os.release()}`);
-  report('ok', 'Node', process.version);
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  // Older versions translate console input on Windows and drop mouse reports and paste markers.
+  if (isWindows && major === 24 && minor < 2) report('warn', 'Node', `${process.version}. The mouse needs 24.2 or newer on Windows`);
+  else report('ok', 'Node', process.version);
   report('info', 'State folder', stateDir());
   try {
     report('ok', 'Shell', resolveShell().path);
@@ -98,24 +103,31 @@ export async function doctor() {
   return failed ? 1 : 0;
 }
 
-/** Prints the bytes each key press produces. */
+/** Prints what each key press, paste and mouse action sends. */
 export async function probeKeys() {
   const { stdin, stdout } = process;
   if (!stdin.isTTY) throw new Error('The key check needs an interactive terminal');
   stdout.write('Press each of these and copy the output. Press q to finish.\n'
-    + '  Enter, Shift+Enter, Alt+Enter, Ctrl+B, Shift+Tab, Esc, Up, Ctrl+Left, then paste two lines of text\n\n'
-    + '\x1b[?2004h'); // Ask for pastes to be marked.
+    + '  Enter, Shift+Enter, Alt+Enter, Ctrl+B, Shift+Tab, Esc, Up, Ctrl+Left, then paste two lines of text.\n'
+    + 'Then click here, and turn the wheel.\n\n'
+    + `\x1b[?2004h${MOUSE_ON}`); // Ask for pastes to be marked.
   stdin.setRawMode(true);
   stdin.setEncoding('utf8');
   try {
     await new Promise((resolve) => {
+      const parser = new InputParser((token) => {
+        if (token.type !== 'mouse') return;
+        const { kind, button, x, y } = token;
+        stdout.write(`  mouse ${kind === 'wheel' ? `wheel ${button > 0 ? 'up' : 'down'}` : `button ${button} ${kind}`} at ${x + 1},${y + 1}\r\n`);
+      });
       stdin.on('data', (data) => {
-        stdout.write(`  ${JSON.stringify(data)}\r\n`);
+        parser.push(data);
+        if (!data.startsWith('\x1b[<')) stdout.write(`  ${JSON.stringify(data)}\r\n`);
         if (data === 'q' || data === '\x03') resolve();
       });
     });
   } finally {
-    stdout.write('\x1b[?2004l');
+    stdout.write(`\x1b[?2004l${MOUSE_OFF}`);
     stdin.setRawMode(false);
     stdin.pause();
   }

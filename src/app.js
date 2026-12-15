@@ -56,6 +56,7 @@ export class App {
     const parser = new InputParser((token) => this.#input(token));
     const onInput = (data) => parser.push(data);
     const onResize = () => {
+      this.#cancelDrag();
       this.#frame = null;
       this.#arrange();
     };
@@ -137,6 +138,7 @@ export class App {
 
   /** Shows a workspace. Its sessions start the first time. */
   #activate(ws) {
+    this.#cancelDrag();
     this.#active = ws;
     this.#mode = 'normal';
     this.#updateFocus();
@@ -228,6 +230,7 @@ export class App {
 
   #remove(ws, pane) {
     if (this.#quitting || ws.panes.get(pane.id) !== pane) return;
+    if (ws === this.#active) this.#cancelDrag();
     if (ws === this.#active && ws.focused === pane.id) this.#mode = 'normal';
     ws.remove(pane);
     pane.close();
@@ -332,6 +335,7 @@ export class App {
     } else {
       this.#send(token);
     }
+    if (this.#dialog) this.#cancelDrag();
     this.#draw();
   }
 
@@ -371,6 +375,14 @@ export class App {
     else if (kind === 'press' && button === 0) this.#click(event, target);
   }
 
+  /** Lets go of whatever is being dragged, because the screen is about to change. */
+  #cancelDrag() {
+    const drag = this.#drag;
+    this.#drag = null;
+    this.#lastClick = { time: 0 };
+    drag?.cancel?.();
+  }
+
   #mouseInDialog({ kind, button }, target) {
     const dialog = this.#dialog;
     let close = false;
@@ -393,19 +405,24 @@ export class App {
     else if (type === 'help') this.#openHelp();
     if (!handle) return;
     if (id !== undefined) this.#focus(id);
+    let moved = false;
+    const finish = () => {
+      if (!moved) return;
+      this.#arrange();
+      this.#save();
+    };
     this.#drag = {
       move: (e) => {
-        if (e.x === x && e.y === y) return;
+        moved ||= e.x !== x || e.y !== y;
+        if (!moved) return;
         ws.tree = layout.drag(ws.tree, handle, e.x, e.y);
         this.#resizeTimer ??= setTimeout(() => {
           this.#resizeTimer = null;
           this.#arrange();
         }, RESIZE_DELAY);
       },
-      end: () => {
-        this.#arrange();
-        this.#save();
-      },
+      end: finish,
+      cancel: finish,
     };
   }
 
@@ -428,7 +445,11 @@ export class App {
     if (modes.mode !== 'none' && !alt && !pane.scroll) {
       const send = (e) => session.write(encodeMouse(e, ...local(e), modes));
       if (kind === 'press' || kind === 'wheel') send(event);
-      if (kind === 'press') this.#drag = { move: send };
+      if (kind === 'press') {
+        // The program must hear that the button was released, whatever happens.
+        const release = { ...event, kind: 'release' };
+        this.#drag = { move: send, cancel: () => send(release) };
+      }
       return;
     }
     if (kind === 'wheel') {
@@ -463,6 +484,7 @@ export class App {
       move: (e) => {
         if (pane.session !== session) return; // It ended while selecting.
         if (!pane.selection && e.x === at.x && e.y === at.y) return;
+        this.#lastClick = { time: 0 }; // A drag isn't the first half of a double-click.
         // Dragging past the edge scrolls.
         if (e.y < inner.y) pane.scrollBy(1);
         else if (e.y >= inner.y + inner.h) pane.scrollBy(-1);

@@ -1,7 +1,8 @@
 # kittmux
 
 Runs several AI coding sessions (Claude Code, Copilot CLI, Codex CLI, Antigravity CLI) and shells side by
-side in one terminal, and shows which ones need you. For Windows, macOS and Linux, with Node 24 or newer.
+side in one terminal, grouped into workspaces, and shows which ones need you. For Windows, macOS and Linux,
+with Node 24 or newer (24.2 or newer on Windows, for the mouse).
 
 ## Start
 
@@ -19,11 +20,11 @@ To type just `kittmux` from any folder, run `npm link` here once.
 | `kittmux claude` | The same, plus a new session in this folder (`copilot`, `codex`, `agy` and `shell` work too; `gemini` also opens Antigravity) |
 | `kittmux --fresh` | Starts empty. The previous layout is kept as `state.previous.json` |
 | `kittmux doctor` | Checks Node, terminal support and your AI tools |
-| `kittmux doctor --keys` | Shows what each key press sends |
+| `kittmux doctor --keys` | Shows what each key press and click sends |
 
 ## Keys
 
-Press **Ctrl+B**, let go, then press:
+Press **Ctrl+B**, let go, then press one of these. Ctrl+B itself can be changed in the settings.
 
 | Key | Action |
 |---|---|
@@ -35,13 +36,40 @@ Press **Ctrl+B**, let go, then press:
 | `z` | Zoom the current pane |
 | `r` | Resize with the arrows, then Esc |
 | `e` | Scroll back with the arrows or PgUp, then Esc |
+| `w` | Choose a workspace |
+| `N` / `W` / `D` | New workspace / rename it / close it |
+| `s` | Settings |
 | `b` | Show or hide the sidebar |
 | `x` | Close the current pane |
 | `q` | Quit |
 | `?` | Help |
 | Ctrl+B again | Send Ctrl+B to the program |
 
-To select text in one pane only, zoom it (`z`) and hide the sidebar (`b`) first.
+## Workspaces
+
+Each workspace has its own name, folder, panes and layout. Use them to keep different pieces of work apart.
+Hidden workspaces keep running, and the sidebar shows which ones need you; `o` goes there. When kittmux starts,
+only the workspace you last used starts its sessions. The others start when you first open them.
+
+## Mouse
+
+| Action | What it does |
+|---|---|
+| Click | Focuses a pane, or opens whatever you click: a session, workspace, button or setting |
+| Wheel | Scrolls the pane under the pointer |
+| Drag a divider, or the title row between stacked panes | Resizes |
+| Drag inside a pane | Selects that pane's text and copies it |
+| Double-click | Copies a word |
+| Alt (Option) + drag | Selects text in a program that uses the mouse itself, such as Copilot |
+
+Shift+drag uses your terminal's own selection, if it supports that. Copying needs a terminal that allows programs
+to set the clipboard (OSC 52), such as Ghostty or Windows Terminal. macOS's Terminal app doesn't.
+
+## Settings
+
+Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, alerts, theme (Terminal, Catppuccin Mocha,
+Tokyo Night, Gruvbox, Nord), accent colour and the command key. Themes colour kittmux's own parts, not the programs
+inside it. Settings are kept in `settings.json`, in the folder listed under Security.
 
 ## Status
 
@@ -52,7 +80,7 @@ a shell pane don't get a status.
 
 ## What happens when you quit
 
-Closing kittmux stops everything in it. The next start reopens the same panes and folders:
+Closing kittmux stops everything in it. The next start reopens the same workspaces, panes and folders:
 
 - **Claude Code, Copilot:** each pane continues its own conversation. If you switched conversation inside
   the tool, for example with `/clear`, you may get the original one.
@@ -67,7 +95,7 @@ Closing kittmux stops everything in it. The next start reopens the same panes an
   connections.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
-- Saves only the layout, folders, tool names and conversation ids, never what was on screen:
+- Saves only settings, workspace names, the layout, folders, tool names and conversation ids, never what was on screen:
   `%LOCALAPPDATA%\kittmux` on Windows, `~/.local/state/kittmux` elsewhere.
 - Programs in a pane can copy to your clipboard, as they can in most terminals. They can't read it through kittmux.
 - Dependencies: `node-pty` (Microsoft, MIT; includes native code that opens the terminals),

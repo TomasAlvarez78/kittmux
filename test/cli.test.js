@@ -311,6 +311,58 @@ test('drag to resize, wheel to scroll, select to copy', unix, async () => {
   await s.quits();
 });
 
+test('a scrolled-back pane stays put when the scrollback is full', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('seq 1 5200; sleep 2; seq 9001 9010\r');
+  await s.sees(/5200/);
+  for (let i = 0; i < 5; i++) await s.mouse(64, [60, 10]);
+  await s.sees(/↑15 /);
+  const top = () => s.screen().split('\n')[1].slice(26).trim();
+  const before = top();
+  await s.sees(/↑2\d /);
+  await sleep(200);
+  assert.equal(top(), before);
+  await s.quits();
+});
+
+test('drags end cleanly when something else happens', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('echo some text here\r');
+  await s.sees(/\nsome text|│some text/);
+  const start = [30, 3];
+  // A dialog opens.
+  await s.mouse(0, start);
+  await s.keys('\x02', 's');
+  await s.sees(/Settings ─/);
+  await s.mouse(32, [40, 3]);
+  await s.mouse(0, [40, 3], true);
+  assert.equal(s.clipboard, undefined);
+  await s.keys('\x1b');
+  // The window is resized.
+  await s.mouse(0, start);
+  s.resize(110, 28);
+  await sleep(200);
+  await s.mouse(32, [40, 3]);
+  await s.mouse(0, [40, 3], true);
+  assert.equal(s.clipboard, undefined);
+  // A divider dragged away and back ends where it started.
+  await s.keys('\x02', 'v', '5', '\r');
+  await s.sees(/2 Shell/);
+  const column = () => s.screen().split('\n')[10].lastIndexOf('│') + 1;
+  const at = column();
+  await s.mouse(0, [at, 11]);
+  await s.mouse(32, [at + 6, 11]);
+  await s.mouse(32, [at, 11]);
+  await s.mouse(0, [at, 11], true);
+  await sleep(100);
+  assert.equal(column(), at);
+  await s.quits();
+});
+
 test('programs that use the mouse receive it, and Alt selects anyway', unix, async () => {
   const { dir, open } = setup();
   const script = path.join(dir, 'mouse.js');

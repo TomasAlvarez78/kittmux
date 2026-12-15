@@ -20,6 +20,7 @@ export class Pane extends EventEmitter {
   #timer = null;
   #idleSince = null;
   #prompted = false;
+  #top = null;
 
   constructor({ id, agent = null, cwd, conversation = null }) {
     super();
@@ -63,12 +64,8 @@ export class Pane extends EventEmitter {
       const session = new Session({ ...command, cwd: this.cwd, cols, rows, colors });
       const started = Date.now();
       this.session = session;
-      let base = 0;
       session.on('output', () => {
-        // While scrolled back, stay on the same lines as new ones arrive.
-        const { baseY } = session.term.buffer.active;
-        if (this.scroll) this.scrollBy(Math.max(0, baseY - base));
-        base = baseY;
+        this.#keepPlace();
         this.#scheduleCheck();
         this.emit('change');
       });
@@ -140,8 +137,20 @@ export class Pane extends EventEmitter {
   }
 
   scrollBy(lines) {
-    const max = this.session?.term.buffer.active.baseY ?? 0;
-    this.scroll = Math.min(max, Math.max(0, this.scroll + lines));
+    const { term } = this.session ?? {};
+    const { baseY = 0, cursorY = 0 } = term?.buffer.active ?? {};
+    this.scroll = Math.min(baseY, Math.max(0, this.scroll + lines));
+    // Mark the top line in view, so it can be found again when lines are added or dropped.
+    this.#top?.dispose();
+    this.#top = this.scroll ? term.registerMarker(-this.scroll - cursorY) : null;
+  }
+
+  /** While scrolled back, stays on the same lines as new ones arrive. */
+  #keepPlace() {
+    if (!this.scroll || !this.#top) return;
+    const { baseY } = this.session.term.buffer.active;
+    // The marker is at -1 once its line has been dropped. Show the oldest line then.
+    this.scroll = Math.min(baseY, Math.max(0, baseY - Math.max(0, this.#top.line)));
   }
 
   focus(focused) {
