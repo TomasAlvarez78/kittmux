@@ -60,5 +60,6 @@ test('resume commands', () => {
   assert.deepEqual(args('claude', true), ['--resume', 'ID']);
   assert.deepEqual(args('copilot', true), ['--session-id', 'ID']);
   assert.deepEqual([args('codex', false), args('codex', true)], [['resume', '--last'], ['resume']]);
-  assert.deepEqual([args('gemini', false), args('gemini', true)], [['--resume'], []]);
+  assert.deepEqual([args('agy', false), args('gemini', true)], [['--continue'], []]);
+  assert.equal(findAgent(null), null);
 });

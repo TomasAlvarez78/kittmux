@@ -1,6 +1,6 @@
 # kittmux
 
-Runs several AI coding sessions (Claude Code, Copilot CLI, Codex CLI, Gemini CLI) and shells side by
+Runs several AI coding sessions (Claude Code, Copilot CLI, Codex CLI, Antigravity CLI) and shells side by
 side in one terminal, and shows which ones need you. For Windows, macOS and Linux, with Node 24 or newer.
 
 ## Start
@@ -16,7 +16,7 @@ To type just `kittmux` from any folder, run `npm link` here once.
 | Command | What it does |
 |---|---|
 | `kittmux` | Reopens your saved sessions |
-| `kittmux claude` | The same, plus a new session in this folder (`copilot`, `codex`, `gemini` and `shell` work too) |
+| `kittmux claude` | The same, plus a new session in this folder (`copilot`, `codex`, `agy` and `shell` work too; `gemini` also opens Antigravity) |
 | `kittmux --fresh` | Starts empty. The previous layout is kept as `state.previous.json` |
 | `kittmux doctor` | Checks Node, terminal support and your AI tools |
 | `kittmux doctor --keys` | Shows what each key press sends |
@@ -56,8 +56,8 @@ Closing kittmux stops everything in it. The next start reopens the same panes an
 
 - **Claude Code, Copilot:** each pane continues its own conversation. If you switched conversation inside
   the tool, for example with `/clear`, you may get the original one.
-- **Codex, Gemini:** continue the latest conversation in that folder. If two panes share a folder, Codex
-  asks which one and Gemini starts fresh; type `/resume` to choose.
+- **Codex, Antigravity:** continue the latest conversation in that folder. If two panes share a folder, Codex
+  asks which one and Antigravity starts fresh; type `/resume` to choose.
 - **Shells:** start again in the folder they were opened in.
 
 ## Security

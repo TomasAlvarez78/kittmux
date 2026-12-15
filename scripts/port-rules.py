@@ -6,7 +6,7 @@ Only needed when updating the rules; kittmux itself doesn't use Python.
 """
 import json, pathlib, re, sys, tomllib
 
-FILES = {"claude": "claude", "codex": "codex", "gemini": "gemini", "github-copilot": "copilot"}
+FILES = {"claude": "claude", "codex": "codex", "antigravity": "antigravity", "github-copilot": "copilot"}
 OUT = pathlib.Path(__file__).resolve().parent.parent / "src/agents/rules"
 
 

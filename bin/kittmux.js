@@ -4,7 +4,7 @@ const HELP = `kittmux: run several AI coding sessions in one terminal
 Usage:
   kittmux                 Reopen your saved sessions
   kittmux <tool>          The same, plus a new session in this folder
-                          (claude, copilot, codex, gemini or shell)
+                          (claude, copilot, codex, agy or shell)
   kittmux --fresh         Start empty instead of reopening saved sessions
   kittmux doctor          Check that kittmux works on this computer
   kittmux doctor --keys   Show what each key press sends

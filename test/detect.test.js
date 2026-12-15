@@ -37,8 +37,8 @@ test('Codex CLI', () => {
   check('codex', { screen: 'Allow command?\n yes (y)' }, 'waiting');
 });
 
-test('Gemini CLI', () => {
-  check('gemini', { screen: '> Type your message' }, 'idle');
-  check('gemini', { screen: '⠏ Thinking (esc to cancel, 4s)' }, 'working');
-  check('gemini', { screen: '│ Allow execution of: ls?\n│ ● 1. Yes, allow once\n (esc to cancel)' }, 'waiting');
+test('Antigravity CLI', () => {
+  check('agy', { screen: `${line}\n>\n${line}\n? for shortcuts` }, 'idle');
+  check('agy', { screen: `⣾ Thinking\n${line}\n>\n${line}\nesc to cancel` }, 'working');
+  check('agy', { screen: 'Run ls?\n↑/↓ Navigate · tab Amend · ctrl+g edit command\nesc to cancel' }, 'waiting');
 });

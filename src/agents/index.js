@@ -1,7 +1,7 @@
+import antigravity from './rules/antigravity.js';
 import claude from './rules/claude.js';
 import codex from './rules/codex.js';
 import copilot from './rules/copilot.js';
-import gemini from './rules/gemini.js';
 
 /**
  * AI tools kittmux knows.
@@ -30,12 +30,12 @@ export const agents = [
     help: ['resume', '--help'], expects: ['--last'],
   },
   {
-    id: 'gemini', name: 'Gemini CLI', command: 'gemini', rules: gemini,
+    id: 'agy', alias: 'gemini', name: 'Antigravity', command: 'agy', rules: antigravity,
     start: () => [],
-    resume: (id, shared) => (shared ? [] : ['--resume']),
-    sharedHint: 'Two Gemini panes share this folder: type /resume to pick a conversation',
-    help: ['--help'], expects: ['--resume'],
+    resume: (id, shared) => (shared ? [] : ['--continue']),
+    sharedHint: 'Two Antigravity panes share this folder: type /resume to pick a conversation',
+    help: ['--help'], expects: ['--continue'],
   },
 ];
 
-export const findAgent = (id) => agents.find((a) => a.id === id) ?? null;
+export const findAgent = (id) => agents.find((a) => a.id === id || (id && a.alias === id)) ?? null;
