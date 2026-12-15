@@ -1,0 +1,19 @@
+{
+  "name": "kittmux",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Foreground-only terminal multiplexer for AI coding sessions",
+  "type": "module",
+  "bin": { "kittmux": "bin/kittmux.js" },
+  "files": ["bin", "src", "README.md", "NOTICE"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node bin/kittmux.js",
+    "doctor": "node bin/kittmux.js doctor",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@xterm/headless": "6.0.0",
+    "node-pty": "1.2.0-beta.19"
+  }
+}

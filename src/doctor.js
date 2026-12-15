@@ -1,0 +1,123 @@
+import os from 'node:os';
+import { agents } from './agents/index.js';
+import { resolveCommand, resolveShell } from './launch.js';
+import { stateDir } from './platform.js';
+import { Session } from './session.js';
+
+const sleep = (ms, value) => new Promise((resolve) => { setTimeout(resolve, ms, value); });
+
+/** Runs a command in a PTY until it exits. */
+async function capture(command, ms = 30_000) {
+  const session = new Session({ ...command, cols: 120, rows: 40 });
+  const result = await Promise.race([session.exited, sleep(ms, 'timeout')]);
+  const text = session.text();
+  await session.close();
+  return { code: result, text };
+}
+
+async function checkPty() {
+  const script = "console.log('size', process.stdout.columns);"
+    + "process.stdout.write('\\x1b]0;kittmux-title\\x07');"
+    + "process.stdout.on('resize', () => { console.log('resized', process.stdout.columns, '\\u2713'); process.exit(7); });"
+    + "process.stdin.once('data', (d) => console.log('input', String(d).trim())); setTimeout(() => {}, 20000)";
+  const session = new Session({ file: process.execPath, args: ['-e', script], cols: 90, rows: 20 });
+  const seen = async (pattern) => {
+    for (let i = 0; i < 100; i++) {
+      if (pattern.test(session.text())) return true;
+      await sleep(100);
+    }
+    return false;
+  };
+  const out = [];
+  out.push(['Opens a terminal', await seen(/size 90/)]);
+  session.write('hello\r');
+  out.push(['Sends input', await seen(/input hello/)]);
+  out.push(['Reads window titles', session.title === 'kittmux-title']);
+  session.resize(70, 20);
+  out.push(['Resizes', await seen(/resized 70 \u2713/)]);
+  out.push(['Reports exit codes', await Promise.race([session.exited, sleep(5000)]) === 7]);
+  await session.close();
+
+  const longRunning = new Session({ file: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'] });
+  await sleep(500);
+  await longRunning.close();
+  let alive = true;
+  try { process.kill(longRunning.pty.pid, 0); } catch { alive = false; }
+  out.push(['Leaves nothing running after close', !alive]);
+  return out;
+}
+
+export async function doctor() {
+  let failed = false;
+  const report = (status, label, detail = '') => {
+    if (status === 'FAIL') failed = true;
+    console.log(`  ${status.padEnd(4)}  ${label}${detail ? `: ${detail}` : ''}`);
+  };
+
+  console.log('System');
+  report('info', 'OS', `${process.platform} ${process.arch} ${os.release()}`);
+  report('ok', 'Node', process.version);
+  report('info', 'State folder', stateDir());
+  try {
+    report('ok', 'Shell', resolveShell().path);
+  } catch (error) {
+    report('FAIL', 'Shell', error.message);
+  }
+
+  console.log('\nTerminal support (node-pty)');
+  try {
+    for (const [label, ok] of await checkPty()) report(ok ? 'ok' : 'FAIL', label);
+  } catch (error) {
+    report('FAIL', 'Could not open a terminal', error.message);
+    console.log('\nkittmux can\'t run here. If security software blocked node-pty, ask IT rather than working around it.');
+    return 1;
+  }
+
+  console.log('\nAI tools');
+  for (const agent of agents) {
+    try {
+      const version = resolveCommand(agent.command, ['--version']);
+      if (!version) {
+        report('--', agent.name, 'not found on PATH');
+        continue;
+      }
+      const v = await capture(version);
+      if (v.code !== 0) {
+        report('FAIL', agent.name, `${version.path} --version ended with ${v.code}`);
+        continue;
+      }
+      report('ok', agent.name, `${v.text.trim().split('\n')[0]} (${version.path})`);
+      const help = await capture(resolveCommand(agent.command, agent.help));
+      const missing = agent.expects.filter((flag) => !help.text.includes(flag));
+      report(missing.length ? 'warn' : 'ok', '  Resume support', missing.length ? `${missing.join(', ')} not in its help` : agent.expects.join(', '));
+    } catch (error) {
+      report('FAIL', agent.name, error.message);
+    }
+  }
+  console.log(failed ? '\nSome checks failed.' : '\nAll required checks passed. Next: kittmux doctor --keys');
+  return failed ? 1 : 0;
+}
+
+/** Prints the bytes each key press produces. */
+export async function probeKeys() {
+  const { stdin, stdout } = process;
+  if (!stdin.isTTY) throw new Error('The key check needs an interactive terminal');
+  stdout.write('Press each of these and copy the output. Press q to finish.\n'
+    + '  Enter, Shift+Enter, Alt+Enter, Ctrl+B, Shift+Tab, Esc, Up, Ctrl+Left, then paste two lines of text\n\n'
+    + '\x1b[?2004h'); // Ask for pastes to be marked.
+  stdin.setRawMode(true);
+  stdin.setEncoding('utf8');
+  try {
+    await new Promise((resolve) => {
+      stdin.on('data', (data) => {
+        stdout.write(`  ${JSON.stringify(data)}\r\n`);
+        if (data === 'q' || data === '\x03') resolve();
+      });
+    });
+  } finally {
+    stdout.write('\x1b[?2004l');
+    stdin.setRawMode(false);
+    stdin.pause();
+  }
+  return 0;
+}
