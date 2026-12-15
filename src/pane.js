@@ -1,0 +1,181 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { findAgent } from './agents/index.js';
+import { detect } from './detect.js';
+import { resolveCommand, resolveShell } from './launch.js';
+import { Session } from './session.js';
+
+const CHECK_DELAY = 150; // Wait for a burst of output to settle before reading the screen.
+const IDLE_DELAY = 1000; // Spinners vanish between redraws, so idle must last this long.
+const QUICK_EXIT = 15_000; // A resume that fails within this time falls back to a new conversation.
+
+/**
+ * One pane: what it runs, where, and how it's doing. Emits 'change' when it needs
+ * redrawing, 'waiting', 'finished' when its program ended normally, and 'clipboard'.
+ */
+export class Pane extends EventEmitter {
+  #timer = null;
+  #idleSince = null;
+  #prompted = false;
+
+  constructor({ id, agent = null, cwd, conversation = null }) {
+    super();
+    this.id = id;
+    this.agent = agent && findAgent(agent);
+    this.cwd = cwd;
+    this.conversation = conversation;
+    this.session = null;
+    this.status = this.agent ? 'unknown' : 'shell';
+    this.focused = false;
+    this.message = null; // Shown instead of a running program.
+    this.scroll = 0;
+  }
+
+  get name() {
+    return this.agent?.name ?? 'Shell';
+  }
+
+  get folder() {
+    return path.basename(this.cwd) || this.cwd;
+  }
+
+  saved() {
+    return { id: this.id, agent: this.agent?.id ?? null, cwd: this.cwd, conversation: this.conversation };
+  }
+
+  /** Starts the program. With `resume`, continues the saved conversation where possible. */
+  start({ cols, rows, colors, resume = false, shared = false }) {
+    this.options = { cols, rows, colors };
+    this.message = null;
+    this.scroll = 0;
+    this.status = this.agent ? 'unknown' : 'shell';
+    this.#prompted = false;
+    this.#idleSince = null;
+    try {
+      if (!fs.statSync(this.cwd, { throwIfNoEntry: false })?.isDirectory()) {
+        throw new Error(`Folder not found: ${this.cwd}`);
+      }
+      const command = this.#command(resume, shared);
+      const session = new Session({ ...command, cwd: this.cwd, cols, rows, colors });
+      const started = Date.now();
+      this.session = session;
+      session.on('output', () => {
+        this.#scheduleCheck();
+        this.emit('change');
+      });
+      session.on('title', () => this.#scheduleCheck());
+      session.on('clipboard', (data) => this.emit('clipboard', data));
+      session.on('exit', (code) => {
+        if (this.session === session) this.#ended(code, resume && Date.now() - started < QUICK_EXIT);
+      });
+    } catch (error) {
+      this.#fail(error.message);
+    }
+  }
+
+  #command(resume, shared) {
+    if (!this.agent) return resolveShell();
+    let args;
+    if (resume) args = this.agent.resume(this.conversation, shared);
+    else {
+      this.conversation = randomUUID();
+      args = this.agent.start(this.conversation);
+    }
+    const command = resolveCommand(this.agent.command, args);
+    if (!command) throw new Error(`${this.name} isn't installed or isn't on PATH`);
+    return command;
+  }
+
+  #ended(code, resumeFailed) {
+    this.#cancelCheck();
+    if (code === 0) {
+      this.emit('finished');
+    } else if (resumeFailed) {
+      // Usually the conversation was never saved because nothing was typed in it.
+      this.session.term.dispose();
+      this.start(this.options);
+      this.emit('restarted');
+    } else {
+      const last = this.session.screen().split('\n').filter((l) => l.trim()).slice(-8).join('\n');
+      this.#fail(`${this.name} ended with code ${code}`, last);
+    }
+  }
+
+  #fail(message, detail = '') {
+    this.session?.term.dispose();
+    this.session = null;
+    this.message = { title: message, detail };
+    this.status = 'ended';
+    this.emit('change');
+  }
+
+  resize(cols, rows) {
+    this.options = { ...this.options, cols, rows };
+    this.session?.resize(cols, rows);
+  }
+
+  write(data) {
+    this.scroll = 0;
+    this.#prompted = true;
+    this.session?.write(data);
+  }
+
+  scrollBy(lines) {
+    const max = this.session?.term.buffer.active.baseY ?? 0;
+    this.scroll = Math.min(max, Math.max(0, this.scroll + lines));
+  }
+
+  focus(focused) {
+    this.focused = focused;
+    if (focused && this.status === 'done') this.status = 'idle';
+  }
+
+  #scheduleCheck(delay = CHECK_DELAY) {
+    if (!this.agent || this.#timer) return;
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      this.#check();
+    }, delay);
+  }
+
+  #check() {
+    const { session } = this;
+    if (!session || session.exitCode !== null) return;
+    const { state } = detect(this.agent.rules, {
+      screen: session.screen(), title: session.title, progress: session.progress,
+    });
+    if (state === null) return;
+    if (state === 'idle' && this.status === 'working') {
+      this.#idleSince ??= Date.now();
+      const left = this.#idleSince + IDLE_DELAY - Date.now();
+      if (left > 0) {
+        this.#scheduleCheck(left);
+        return;
+      }
+    }
+    this.#idleSince = null;
+    let next = state;
+    if (state === 'idle' && !this.focused) {
+      const finished = this.#prompted && ['working', 'waiting'].includes(this.status);
+      if (finished || this.status === 'done') next = 'done';
+    }
+    if (next === this.status) return;
+    this.status = next;
+    if (next === 'waiting') this.emit('waiting');
+    this.emit('change');
+  }
+
+  #cancelCheck() {
+    clearTimeout(this.#timer);
+    this.#timer = null;
+  }
+
+  async close() {
+    this.#cancelCheck();
+    const { session } = this;
+    this.session = null; // Marks the coming exit as expected.
+    await session?.close();
+  }
+}

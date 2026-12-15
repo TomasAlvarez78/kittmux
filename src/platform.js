@@ -5,6 +5,7 @@ export const isWindows = process.platform === 'win32';
 
 /** Folder that holds state.json. */
 export function stateDir({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
+  if (env.KITTMUX_STATE_DIR) return path.resolve(env.KITTMUX_STATE_DIR);
   if (platform === 'win32') {
     const base = env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local');
     return path.win32.join(base, 'kittmux');

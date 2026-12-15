@@ -1,35 +1,58 @@
 #!/usr/bin/env node
-const HELP = `kittmux: run AI coding sessions in one terminal
+const HELP = `kittmux: run several AI coding sessions in one terminal
 
 Usage:
-  kittmux                 Open your shell
-  kittmux <tool>          Open claude, copilot, codex or gemini
+  kittmux                 Reopen your saved sessions
+  kittmux <tool>          The same, plus a new session in this folder
+                          (claude, copilot, codex, gemini or shell)
+  kittmux --fresh         Start empty instead of reopening saved sessions
   kittmux doctor          Check that kittmux works on this computer
   kittmux doctor --keys   Show what each key press sends
 
-Split panes, the status sidebar and restore are not built yet.`;
+Inside kittmux, press Ctrl+B then ? for the keys.`;
 
-async function main([command, ...rest]) {
+async function main(args) {
   if (Number(process.versions.node.split('.')[0]) < 24) {
     throw new Error(`kittmux needs Node 24 or newer; this is ${process.version}`);
   }
-  if (command === '--help' || command === '-h') {
+  if (args.includes('--help') || args.includes('-h')) {
     console.log(HELP);
     return 0;
   }
-  if (command === 'doctor') {
+  if (args[0] === 'doctor') {
     const { doctor, probeKeys } = await import('../src/doctor.js');
-    return rest.includes('--keys') ? probeKeys() : doctor();
+    return args.includes('--keys') ? probeKeys() : doctor();
   }
-  const { agents } = await import('../src/agents/index.js');
-  const { resolveCommand, resolveShell } = await import('../src/launch.js');
-  const { runSingle } = await import('../src/single.js');
-  if (!command) return runSingle(resolveShell());
-  const agent = agents.find((a) => a.id === command);
-  if (!agent) throw new Error(`Unknown command: ${command}\n\n${HELP}`);
-  const resolved = resolveCommand(agent.command);
-  if (!resolved) throw new Error(`${agent.name} isn't installed or isn't on PATH`);
-  return runSingle(resolved);
+
+  const { findAgent } = await import('../src/agents/index.js');
+  const { App } = await import('../src/app.js');
+  const { Store } = await import('../src/state.js');
+  const fresh = args.includes('--fresh');
+  const [open = null, ...extra] = args.filter((a) => a !== '--fresh');
+  if (extra.length || (open && open !== 'shell' && !findAgent(open))) {
+    throw new Error(`Unknown command: ${args.join(' ')}\n\n${HELP}`);
+  }
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('kittmux needs an interactive terminal');
+
+  const store = new Store();
+  const other = store.lock();
+  if (other && !fresh) {
+    throw new Error(`already open in another window (process ${other}).\n`
+      + 'Use "kittmux --fresh" for a separate window that won\'t be saved.');
+  }
+  try {
+    const options = { open };
+    if (other) options.note = 'This window won\'t be saved, because another kittmux is open';
+    else if (fresh) store.backup();
+    else {
+      const { state, problem } = store.load();
+      Object.assign(options, { state, note: problem });
+    }
+    await new App({ store }).run(options);
+  } finally {
+    store.unlock();
+  }
+  return 0;
 }
 
 try {
