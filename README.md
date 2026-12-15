@@ -39,6 +39,7 @@ Press **Ctrl+B**, let go, then press one of these. Ctrl+B itself can be changed 
 | `w` | Choose a workspace |
 | `N` / `W` / `D` | New workspace / rename it / close it |
 | `s` | Settings |
+| `f` / `p` / `u` | Files, Plan or Usage in the side panel; the same key closes it |
 | `b` | Show or hide the sidebar |
 | `x` | Close the current pane |
 | `q` | Quit |
@@ -50,6 +51,26 @@ Press **Ctrl+B**, let go, then press one of these. Ctrl+B itself can be changed 
 Each workspace has its own name, folder, panes and layout. Use them to keep different pieces of work apart.
 Hidden workspaces keep running, and the sidebar shows which ones need you; `o` goes there. When kittmux starts,
 only the workspace you last used starts its sessions. The others start when you first open them.
+
+## Choosing a folder
+
+Type a path or browse: up and down highlight a folder, right goes into it, left goes up, Tab completes a name.
+**Opens in** always shows the full path that Enter will use. Clicking a folder goes into it.
+
+## Side panel
+
+The panel follows the session you're in. Esc gives the keyboard back to the session; Ctrl+B then right goes to
+the panel. While you're in it, Ctrl+B then `z` makes it wide. In a narrow window it covers the sessions, and Esc
+hides it.
+
+- **Files:** the session's folder, read-only. Markdown is formatted. `.` shows hidden files, and backspace goes
+  back from a file to the list. Files over 1 MB and files that aren't text aren't shown.
+- **Plan:** the plan written by the session's tool, updated as it changes. Works with Claude Code, Copilot and
+  Antigravity. Antigravity doesn't say which conversation a session is in, so with two of them in one folder you
+  see the plan of the one used last. After `/clear`, Claude and Copilot may still show the earlier plan.
+- **Usage:** how much of each tool's limits is used. Copilot only records credits used on this computer, not your
+  remaining allowance. Codex isn't supported yet. Read when you open it, when you press `r`, and every 5 minutes
+  while it's open.
 
 ## Mouse
 
@@ -63,20 +84,23 @@ only the workspace you last used starts its sessions. The others start when you 
 | Alt (Option) + drag | Selects text in a program that uses the mouse itself, such as Copilot |
 
 Shift+drag uses your terminal's own selection, if it supports that. Copying needs a terminal that allows programs
-to set the clipboard (OSC 52), such as Ghostty or Windows Terminal. macOS's Terminal app doesn't.
+to set the clipboard (OSC 52), such as kitty, Ghostty or Windows Terminal. macOS's Terminal app doesn't.
 
 ## Settings
 
-Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, alerts, theme (Terminal, Catppuccin Mocha,
+Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, alerts, theme (Terminal, Catppuccin Mocha,
 Tokyo Night, Gruvbox, Nord), accent colour and the command key. Themes colour kittmux's own parts, not the programs
 inside it. Settings are kept in `settings.json`, in the folder listed under Security.
 
 ## Status
 
-`● working`, `▲ waiting for you` (also rings the bell), `○ idle`, and `✓ done`, which means it finished
+`● working`, `▲ waiting for you` (also makes a sound), `○ idle`, and `✓ done`, which means it finished
 while you were in another pane. kittmux works this out from what each tool shows on screen, so an update
 to a tool can break it until the rules in `src/agents/rules` are updated. AI tools started by hand inside
 a shell pane don't get a status.
+
+Sounds are in the settings. macOS plays its own Ping and Glass sounds, because many terminals mute the bell.
+Windows and Linux use the terminal's bell, so it has to be on there.
 
 ## What happens when you quit
 
@@ -93,6 +117,10 @@ Closing kittmux stops everything in it. The next start reopens the same workspac
 - Runs only while its window is open. No background service, no autostart, no self-update.
 - Makes no network connections and no SSH connections, and opens no sockets. The AI tools make their own
   connections.
+- The **Usage** tab runs `claude --safe-mode -p /usage` and `agy usage`, which contact their own services. It can be
+  switched off in the settings. On macOS, alerts run `afplay`. kittmux starts nothing else by itself.
+- The side panel only reads. It looks in the session's folder, and for plans and usage in the folders where the
+  tools keep their own files. It never reads login details.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
 - Saves only settings, workspace names, the layout, folders, tool names and conversation ids, never what was on screen:

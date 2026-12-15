@@ -5,6 +5,16 @@ import claude from './rules/claude.js';
 import codex from './rules/codex.js';
 import copilot from './rules/copilot.js';
 
+// Beside herdr's rules: in a narrow pane, the box's border ends up inside this hint.
+const GAP = '[\\s│]+';
+const copilotWrapped = {
+  id: 'wrapped_selection',
+  state: 'blocked',
+  priority: 300,
+  region: 'whole_recent',
+  regex: [new RegExp(`│.*\\benter${GAP}to${GAP}(?:select|confirm)[\\s│]*[·•,][\\s│]*esc${GAP}to${GAP}cancel\\b`, 'iu')],
+};
+
 /**
  * AI tools kittmux knows.
  *   start(id)             arguments for a new conversation
@@ -23,7 +33,7 @@ export const agents = [
     plans: claudePlans, usage: claudeUsage,
   },
   {
-    id: 'copilot', name: 'Copilot CLI', command: 'copilot', rules: copilot,
+    id: 'copilot', name: 'Copilot CLI', command: 'copilot', rules: [...copilot, copilotWrapped],
     start: (id) => ['--session-id', id],
     resume: (id) => ['--session-id', id],
     help: ['--help'], expects: ['--session-id'],

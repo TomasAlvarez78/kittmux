@@ -9,6 +9,13 @@ const TIMEOUT = 20_000;
 const MAX_OUTPUT = 1024 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
 
+const running = new Set();
+
+/** Ends whatever is still being asked, when kittmux quits. */
+export function stopUsage() {
+  for (const child of running) child.kill('SIGKILL');
+}
+
 /** Runs a tool and returns what it prints. */
 function run(command, args, timeout = TIMEOUT) {
   const found = resolveCommand(command, args);
@@ -19,6 +26,8 @@ function run(command, args, timeout = TIMEOUT) {
     const child = spawn(found.file, verbatim ? [found.args] : found.args, {
       cwd: os.homedir(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, windowsVerbatimArguments: verbatim,
     });
+    running.add(child);
+    child.on('exit', () => running.delete(child));
     let out = '';
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
@@ -30,6 +39,7 @@ function run(command, args, timeout = TIMEOUT) {
       if (out.length < MAX_OUTPUT) out += data;
     });
     child.on('error', (error) => {
+      running.delete(child);
       clearTimeout(timer);
       reject(error);
     });
@@ -54,7 +64,7 @@ export function parseClaude(output) {
     if (limit) {
       const [, window, models, used, rest] = limit;
       const label = window === 'session' ? '5 hours' : `Week${models && models !== 'all models' ? ` (${models})` : ''}`;
-      rows.push({ label, used: Number(used) / 100, resets: /· resets (.+?)(?: \([^()]*\))?$/.exec(rest)?.[1] ?? '' });
+      rows.push({ label, used: Math.min(1, Number(used) / 100), resets: /· resets (.+?)(?: \([^()]*\))?$/.exec(rest)?.[1] ?? '' });
     }
     const recent = /^Last (24h|7d) · (.+)$/.exec(line);
     if (recent) rows.push({ label: recent[1] === '24h' ? '24 hours' : '7 days', text: recent[2] });

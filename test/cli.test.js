@@ -347,14 +347,29 @@ test('the files panel shows folders and files beside the session', unix, async (
   await s.sees(/28 40/);
   // Too narrow for both: the panel covers the session, and Esc removes it.
   s.resize(80, 24);
-  await s.sees(/│ ‹ code\.js|‹ code\.js/);
-  await s.keys('\x02', 'l', '\x1b');
+  // Shrinking the window never puts it in front of the session being used.
   await s.sees(/1 Shell/);
-  await sleep(100);
+  await sleep(200);
   assert.doesNotMatch(s.screen(), /code\.js/);
+  await s.keys('\x02', 'f');
+  await s.sees(/‹ code\.js/);
+  assert.doesNotMatch(s.screen(), /1 Shell/);
+  await s.keys('\x1b');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 'f');
+  await s.sees(/‹ code\.js/);
+  await s.click('1  $ Shell');
+  await s.sees(/1 Shell/);
+  await s.keys('clear; stty size\r');
+  await s.sees(/22 80|22 55/);
+  // With room for both it's beside the session again. Widened, it gives way when a session is chosen.
   s.resize(120, 30);
-  await s.keys('\x02', 'f', '\x1b');
+  await s.sees(/1 Shell.*Files/);
+  await s.keys('\x02', 'l', '\x02', 'z');
   await sleep(100);
+  assert.doesNotMatch(s.screen(), /1 Shell/);
+  await s.keys('\x02', '1');
+  await s.sees(/1 Shell.*Files/);
   await s.quits();
   s = open();
   await s.sees(/Files.*×/);
@@ -426,7 +441,21 @@ test('the usage panel reads each tool, and copes when one fails', unix, async ()
   assert.doesNotMatch(s.screen(), /Gemini Models/);
   await s.keys('\x02', 'u');
   await s.sees(/switched off in Settings/);
+  // A tool that never answers isn't left running.
+  fs.writeFileSync(path.join(dir, 'bin', 'agy'), `#!/bin/sh\necho $$ > "${dir}/stuck"\nexec sleep 60\n`, { mode: 0o755 });
+  await s.click('⚙ Settings');
+  await s.click('Show the Usage tab');
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.keys('\x02', 'u', 'r');
+  await s.sees(/Reading…/);
+  while (!fs.existsSync(path.join(dir, 'stuck'))) await sleep(20);
+  await sleep(100);
+  const stuck = Number(fs.readFileSync(path.join(dir, 'stuck'), 'utf8'));
+  process.kill(stuck, 0);
   await s.quits();
+  await sleep(100);
+  assert.throws(() => process.kill(stuck, 0));
 });
 
 test('everything clickable works', unix, async () => {

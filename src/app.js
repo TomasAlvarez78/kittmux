@@ -14,6 +14,7 @@ import { Selection } from './selection.js';
 import { SETTINGS } from './settings.js';
 import { STATUS, drawSidebar } from './sidebar.js';
 import { createTheme } from './theme.js';
+import { stopUsage } from './usage.js';
 import { Workspace } from './workspace.js';
 
 const FRAME = 16;
@@ -106,6 +107,7 @@ export class App {
       await this.#done.promise;
     } finally {
       this.panel.close();
+      stopUsage();
       clearTimeout(this.#frameTimer);
       clearTimeout(this.#noteTimer);
       clearTimeout(this.#resizeTimer);
@@ -255,9 +257,10 @@ export class App {
 
   #focus(id) {
     this.#active.focused = id;
-    this.panel.focused = false;
+    const { wide } = this.panel;
+    this.panel.leave();
     this.#updateFocus();
-    if (this.#active.zoomed) this.#arrange();
+    if (this.#active.zoomed || wide) this.#arrange();
     this.#draw();
   }
 
@@ -283,13 +286,17 @@ export class App {
     return this.settings.get('sidebar') && this.stdout.columns >= width * 3 ? width : 0;
   }
 
-  /** Where the panel is, or null. With `covers`, it lies over the panes instead of beside them. */
+  /**
+   * Where the panel is, or null. With `covers`, it lies over the panes instead of beside them.
+   * That only happens while it has the keyboard, so a session being used is never hidden.
+   */
   #panelArea() {
     if (!this.panel.tab) return null;
     const left = this.#sidebarWidth;
     const total = Math.max(1, this.stdout.columns - left);
     const width = this.#panelWidth ?? this.settings.get('panelWidth');
     const covers = this.panel.wide || total - width < MIN_PANES;
+    if (covers && !this.panel.focused) return null;
     const w = covers ? total : width;
     return { x: left + total - w, y: 0, w, h: Math.max(1, this.stdout.rows - 1), covers };
   }
@@ -397,7 +404,7 @@ export class App {
       this.#say('The Usage tab is switched off in Settings');
       return;
     }
-    if (this.panel.tab === tab) this.panel.close();
+    if (this.panel.tab === tab && this.#panelArea()) this.panel.close();
     else this.panel.show(tab);
     this.#arrange();
     this.#save();
@@ -409,12 +416,10 @@ export class App {
     this.#save();
   }
 
-  /** Back to the session. A panel that covers it has to go. */
+  /** Back to the session. */
   #leavePanel() {
-    this.panel.focused = false;
-    this.panel.wide = false;
-    if (this.#panelArea()?.covers) this.#closePanel();
-    else this.#arrange();
+    this.panel.leave();
+    this.#arrange();
   }
 
   #dragPanel(from) {
@@ -794,6 +799,7 @@ export class App {
       });
     }
     const area = this.#panelArea();
+    this.panel.visible = area !== null;
     if (area) {
       this.panel.follow({ pane: ws.pane ?? null, cwd: ws.pane?.cwd ?? ws.cwd, shared: this.#isShared(ws.pane) });
       this.panel.draw(grid, this.#theme.main, area, !area.covers);

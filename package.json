@@ -1,6 +1,6 @@
 {
   "name": "kittmux",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Foreground-only terminal multiplexer for AI coding sessions",
   "type": "module",
@@ -19,7 +19,7 @@
   "scripts": {
     "start": "node bin/kittmux.js",
     "doctor": "node bin/kittmux.js doctor",
-    "test": "node --test"
+    "test": "node --test --test-timeout=60000"
   },
   "dependencies": {
     "@xterm/addon-unicode11": "0.9.0",

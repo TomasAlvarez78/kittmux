@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Panel } from '../src/panel.js';
+import { Grid } from '../src/render.js';
+import { Settings } from '../src/settings.js';
+import { createTheme } from '../src/theme.js';
+import { parseClaude } from '../src/usage.js';
+
+const t = createTheme('terminal').main;
+const make = (files = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-'));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+  const panel = new Panel({ settings: new Settings({ dir, write() {} }), onChange() {}, onCopy() {} });
+  panel.follow({ pane: null, cwd: dir, shared: false });
+  return panel;
+};
+const draw = (panel, w = 40, h = 12) => {
+  const grid = new Grid(w + 2, h + 2);
+  panel.draw(grid, t, { x: 1, y: 0, w, h }, true);
+  return Array.from({ length: h + 2 }, (_, y) => grid.chars.slice(y * (w + 2), (y + 1) * (w + 2)).join(''));
+};
+const press = { kind: 'press', button: 0, x: 3, y: 3 };
+
+test('a click on something that has just gone does nothing', () => {
+  const panel = make({ a: '1' });
+  for (const target of [{ row: 0 }, { back: true }, { plan: 1 }]) {
+    for (const tab of ['files', 'plan', 'usage']) {
+      if (tab === 'usage') panel.tab = tab; // Without reading any usage.
+      else panel.show(tab);
+      panel.mouse(press, target);
+    }
+    panel.close();
+    panel.mouse(press, target);
+    assert.equal(panel.focused, false);
+  }
+});
+
+test('usage above the limit is a full bar', () => {
+  const [{ rows }] = parseClaude(JSON.stringify({ result: 'Current week (all models): 105% used' }));
+  assert.equal(rows[0].used, 1);
+});
+
+test('the position in a file is the one of the file on screen', () => {
+  const panel = make({ 'a-long': 'x\n'.repeat(100), 'b-short': 'x\n' });
+  panel.show('files');
+  panel.view.open(0);
+  assert.match(draw(panel)[2], / 0% /);
+  panel.view.back();
+  panel.view.open(1);
+  assert.doesNotMatch(draw(panel)[2], /%/);
+  panel.close();
+});
+
+test('every tab stays inside its area at any size', () => {
+  const panel = make({ 'a.md': '# T\n\n| a | b |\n|-|-|\n| c | d |', 'b.js': 'x\n'.repeat(50) });
+  const plans = [1, 2].map((n) => ({ file: path.join(panel.target.cwd, 'a.md'), changed: n }));
+  const agent = { name: 'Claude Code', plans: () => ({ plans, note: 'A note that is long enough to need several lines in a narrow panel' }) };
+  panel.follow({ ...panel.target, pane: { agent, conversation: 'x', cwd: '/', since: 0 } });
+  const check = () => {
+    for (let w = 1; w < 30; w++) {
+      for (let h = 1; h < 16; h++) {
+        const rows = draw(panel, w, h);
+        assert.ok(rows.every((r, y) => (r[0] === ' ' && r[w + 1] === ' ' && (y < h || !r.trim()))), `${w}x${h}\n${rows.join('\n')}`);
+      }
+    }
+  };
+  panel.show('files');
+  check();
+  panel.view.open(0);
+  check();
+  panel.show('plan');
+  check();
+  panel.close();
+});

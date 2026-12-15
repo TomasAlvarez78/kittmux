@@ -134,17 +134,16 @@ class Files {
 
   draw(grid, t, { x, y, w, h }, focused) {
     if (this.file) {
-      const { progress } = this.error ? {} : this.viewer;
       const name = path.relative(this.root, this.file);
       const at = grid.text(x, y, '‹ ', t.accent, w);
       grid.text(at, y, fit(name, w - 7, true), t.strong, w - 2);
-      if (progress) grid.text(x + w - progress.length, y, progress, t.dim);
       grid.area(x, y, w, 1, { type: 'panel', back: true });
       if (h < 3) return;
       const inner = { x, y: y + 2, w, h: h - 2 };
       if (this.error) grid.text(x, inner.y, this.error, t.error, w);
       else {
         this.viewer.draw(grid, t, inner);
+        drawProgress(grid, t, this.viewer, { x, y, w });
         grid.area(inner.x, inner.y, inner.w, inner.h, { type: 'panel', viewer: this.viewer, inner });
       }
       return;
@@ -166,6 +165,11 @@ class Files {
       grid.area(x, y + 1 + i, w, 1, { type: 'panel', row: at });
     });
   }
+}
+
+/** How far down a document is, at the end of a title row. */
+function drawProgress(grid, t, { progress }, { x, y, w }) {
+  if (progress && w > 12) grid.text(x + w - progress.length - 1, y, ` ${progress}`, t.dim);
 }
 
 /** The plan of a session, or a choice of them. */
@@ -239,26 +243,27 @@ class Plan {
     const date = new Date(changed);
     const today = date.toDateString() === new Date().toDateString();
     const time = date.toLocaleString([], today ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
-    const { progress } = this.viewer;
     grid.text(x, y, agent.name, t.strong, w);
-    if (progress) grid.text(x + w - progress.length, y, progress, t.dim);
+    if (h < 2) return;
     let row = y + 1;
     grid.text(x, row, `Changed ${time}`, t.dim, w);
-    if (this.plans.length > 1) {
-      const choice = `‹ ${this.index + 1} of ${this.plans.length} ›`;
+    const choice = `‹ ${this.index + 1} of ${this.plans.length} ›`;
+    if (this.plans.length > 1 && w >= choice.length) {
       const at = x + w - choice.length;
       grid.text(at, row, choice, t.accent);
       grid.area(at, row, 3, 1, { type: 'panel', plan: -1 });
       grid.area(at + 3, row, choice.length - 3, 1, { type: 'panel', plan: 1 });
     }
-    if (this.note && h > 8) {
-      for (const { spans } of wrap([[this.note, 'text']], w)) grid.text(x, ++row, spans.map(([s]) => s).join(''), t.note, w);
+    const note = this.note ? wrap([[this.note, 'text']], w) : [];
+    if (note.length <= h - 6) {
+      for (const { spans } of note) grid.text(x, ++row, spans.map(([s]) => s).join(''), t.note, w);
     }
     const inner = { x, y: row + 2, w, h: y + h - row - 2 };
     if (inner.h < 1) return;
     if (this.error) grid.text(x, inner.y, this.error, t.error, w);
     else {
       this.viewer.draw(grid, t, inner);
+      drawProgress(grid, t, this.viewer, { x, y, w });
       grid.area(inner.x, inner.y, inner.w, inner.h, { type: 'panel', viewer: this.viewer, inner });
     }
   }
@@ -367,7 +372,8 @@ export class Panel {
     this.onCopy = onCopy;
     this.tab = null;
     this.focused = false;
-    this.wide = false;
+    this.wide = false; // Covers the sessions, until it's left.
+    this.visible = true; // Nothing is read while it's hidden.
     this.#usage = new Usage(onChange);
   }
 
@@ -386,7 +392,7 @@ export class Panel {
   show(tab) {
     this.tab = tab;
     this.focused = true;
-    this.#timer ??= setInterval(() => this.view?.refresh() && this.onChange(), CHECK_EVERY);
+    this.#timer ??= setInterval(() => this.visible && this.view?.refresh() && this.onChange(), CHECK_EVERY).unref();
     if (tab === 'usage') this.#usage.update(USAGE_FRESH);
     else this.view?.refresh();
   }
@@ -395,6 +401,11 @@ export class Panel {
     clearInterval(this.#timer);
     this.#timer = null;
     this.tab = null;
+    this.leave();
+  }
+
+  /** Gives the keyboard back to the session. */
+  leave() {
     this.focused = false;
     this.wide = false;
   }
@@ -440,6 +451,7 @@ export class Panel {
 
   /** Handles a mouse event on the panel. Returns what a drag should do, if one starts. */
   mouse(event, target) {
+    if (!this.tab) return null; // It closed after the last frame was drawn.
     if (event.kind === 'wheel') {
       this.view?.wheel(-event.button * this.settings.get('wheelLines'));
       return null;
@@ -449,9 +461,9 @@ export class Panel {
     if (this.viewer) this.viewer.selection = null;
     if (target.close) this.close();
     else if (target.tab) this.show(target.tab);
-    else if (target.back) this.view.back();
-    else if (target.plan) this.view.step(target.plan);
-    else if (target.row !== undefined) this.view.open(target.row);
+    else if (target.back) this.view?.back?.();
+    else if (target.plan) this.view?.step?.(target.plan);
+    else if (target.row !== undefined) this.view?.open?.(target.row);
     else if (target.viewer) return this.#select(event, target);
     return null;
   }
@@ -494,6 +506,7 @@ export class Panel {
       for (let r = y; r < y + h; r++) grid.set(x, r, '│', this.focused ? t.accent : t.border);
       grid.area(x, y, 1, h, { type: 'panelEdge' });
     }
+    if (w < 8) return; // Too narrow for anything.
     let at = x + 2;
     const end = x + w - 1;
     for (const tab of this.tabs) {

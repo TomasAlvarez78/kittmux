@@ -27,6 +27,9 @@ test('Copilot CLI', () => {
   check('copilot', { screen: '❯ ' }, 'idle');
   check('copilot', { screen: '● Thinking (esc to cancel)' }, 'working');
   check('copilot', { screen: '│ ❯ 1. Yes\n│   2. No\n│ Enter to select · Esc to cancel │' }, 'waiting');
+  // In a narrow pane the hint wraps, with the box's border in the middle of it.
+  check('copilot', { screen: '││ ❯ 1. Yes                                             │\n││ ↑/↓ to navigate · pgup/pgdn to scroll · enter to select · esc to     │\n││ cancel      │' }, 'waiting');
+  check('copilot', { screen: '● Press enter to select a file\n❯ ' }, 'idle');
 });
 
 test('Codex CLI', () => {
