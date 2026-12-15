@@ -32,6 +32,7 @@ export class Pane extends EventEmitter {
     this.focused = false;
     this.message = null; // Shown instead of a running program.
     this.scroll = 0;
+    this.selection = null;
   }
 
   get name() {
@@ -62,7 +63,12 @@ export class Pane extends EventEmitter {
       const session = new Session({ ...command, cwd: this.cwd, cols, rows, colors });
       const started = Date.now();
       this.session = session;
+      let base = 0;
       session.on('output', () => {
+        // While scrolled back, stay on the same lines as new ones arrive.
+        const { baseY } = session.term.buffer.active;
+        if (this.scroll) this.scrollBy(Math.max(0, baseY - base));
+        base = baseY;
         this.#scheduleCheck();
         this.emit('change');
       });
@@ -95,6 +101,7 @@ export class Pane extends EventEmitter {
       this.emit('finished');
     } else if (resumeFailed) {
       // Usually the conversation was never saved because nothing was typed in it.
+      this.select(null);
       this.session.term.dispose();
       this.start(this.options);
       this.emit('restarted');
@@ -105,6 +112,7 @@ export class Pane extends EventEmitter {
   }
 
   #fail(message, detail = '') {
+    this.select(null);
     this.session?.term.dispose();
     this.session = null;
     this.message = { title: message, detail };
@@ -113,12 +121,20 @@ export class Pane extends EventEmitter {
   }
 
   resize(cols, rows) {
+    const { term } = this.session ?? {};
+    if (term && (term.cols !== cols || term.rows !== rows)) this.select(null); // Lines are about to move.
     this.options = { ...this.options, cols, rows };
     this.session?.resize(cols, rows);
   }
 
+  select(selection) {
+    this.selection?.dispose();
+    this.selection = selection;
+  }
+
   write(data) {
     this.scroll = 0;
+    this.select(null);
     this.#prompted = true;
     this.session?.write(data);
   }
@@ -175,6 +191,7 @@ export class Pane extends EventEmitter {
 
   async close() {
     this.#cancelCheck();
+    this.select(null);
     const { session } = this;
     this.session = null; // Marks the coming exit as expected.
     await session?.close();

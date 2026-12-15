@@ -26,6 +26,7 @@ export class Session extends EventEmitter {
     this.title = '';
     this.progress = '';
     this.cursorVisible = true;
+    this.sgrMouse = false;
     this.exitCode = null;
     const term = new Terminal({ cols, rows, scrollback, allowProposedApi: true });
     this.term = term;
@@ -77,9 +78,10 @@ export class Session extends EventEmitter {
       this.title = title;
       this.emit('title', title);
     });
-    for (const [final, visible] of [['h', true], ['l', false]]) {
+    for (const [final, on] of [['h', true], ['l', false]]) {
       parser.registerCsiHandler({ prefix: '?', final }, (params) => {
-        if (params.includes(25)) this.cursorVisible = visible;
+        if (params.includes(25)) this.cursorVisible = on;
+        if (params.includes(1006)) this.sgrMouse = on; // Which mouse format it wants.
         return false; // The terminal still handles it.
       });
     }

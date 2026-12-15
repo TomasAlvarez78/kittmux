@@ -34,14 +34,14 @@ export function fit(text, width, keepEnd = false) {
 }
 
 /** SGR parameters for one xterm cell. */
-function cellStyle(cell) {
+function cellStyle(cell, selected) {
   let s = '';
   if (cell.isBold()) s += ';1';
   if (cell.isDim()) s += ';2';
   if (cell.isItalic()) s += ';3';
   if (cell.isUnderline()) s += ';4';
   if (cell.isBlink()) s += ';5';
-  if (cell.isInverse()) s += ';7';
+  if (Boolean(cell.isInverse()) !== selected) s += ';7';
   if (cell.isInvisible()) s += ';8';
   if (cell.isStrikethrough()) s += ';9';
   if (cell.isOverline()) s += ';53';
@@ -61,6 +61,17 @@ export class Grid {
     this.chars = new Array(cols * rows).fill(' ');
     this.styles = new Array(cols * rows).fill('');
     this.cursor = null;
+    this.areas = [];
+  }
+
+  /** Makes a rectangle clickable. Later ones lie on top of earlier ones. */
+  area(x, y, w, h, target) {
+    this.areas.push({ x, y, w, h, target });
+  }
+
+  /** What was drawn at a position, or undefined. */
+  hit(x, y) {
+    return this.areas.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h)?.target;
   }
 
   set(x, y, ch, style, width = 1) {
@@ -95,8 +106,8 @@ export class Grid {
     for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) this.set(c, r, ' ', style);
   }
 
-  /** Draws a terminal's screen, `offset` lines back into its scrollback. */
-  terminal(term, { x, y, w, h }, offset = 0) {
+  /** Draws a terminal's screen, `offset` lines back into its scrollback. `selected` tests a cell. */
+  terminal(term, { x, y, w, h }, offset = 0, selected = null) {
     const buffer = term.buffer.active;
     const cell = buffer.getNullCell();
     const top = Math.max(0, buffer.baseY - offset);
@@ -108,7 +119,7 @@ export class Grid {
         const width = cell.getWidth();
         if (width === 0) continue; // Written together with its first half.
         const fits = c + width <= w;
-        this.set(x + c, y + r, fits ? cell.getChars() || ' ' : ' ', cellStyle(cell), fits ? width : 1);
+        this.set(x + c, y + r, fits ? cell.getChars() || ' ' : ' ', cellStyle(cell, selected?.(c, top + r) ?? false), fits ? width : 1);
       }
     }
   }

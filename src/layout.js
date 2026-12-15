@@ -21,26 +21,31 @@ export function remove(node, id) {
   return a && b ? { ...node, a, b } : a ?? b;
 }
 
-/** Places every pane. Side-by-side panes get a one-column divider between them. */
-export function place(node, area, panes = new Map(), dividers = []) {
-  if (!node) return { panes, dividers };
+/**
+ * Places every pane. Side-by-side panes get a one-column divider between them.
+ * `handles` are the lines that can be dragged to resize: { x, y, w, h, dir, area, path }.
+ */
+export function place(node, area, panes = new Map(), dividers = [], handles = [], path = '') {
+  if (!node) return { panes, dividers, handles };
   if (!node.dir) {
     panes.set(node.id, area);
-    return { panes, dividers };
+    return { panes, dividers, handles };
   }
   const { x, y, w, h } = area;
   const share = (total) => Math.max(1, Math.min(total - 1, Math.round(total * node.ratio)));
   if (node.dir === 'row') {
     const left = share(w - 1);
     dividers.push({ x: x + left, y, h });
-    place(node.a, { x, y, w: left, h }, panes, dividers);
-    place(node.b, { x: x + left + 1, y, w: Math.max(1, w - left - 1), h }, panes, dividers);
+    handles.push({ x: x + left, y, w: 1, h, dir: 'row', area, path });
+    place(node.a, { x, y, w: left, h }, panes, dividers, handles, `${path}a`);
+    place(node.b, { x: x + left + 1, y, w: Math.max(1, w - left - 1), h }, panes, dividers, handles, `${path}b`);
   } else {
     const top = share(h);
-    place(node.a, { x, y, w, h: top }, panes, dividers);
-    place(node.b, { x, y: y + top, w, h: Math.max(1, h - top) }, panes, dividers);
+    handles.push({ x, y: y + top, w, h: 1, dir: 'col', area, path });
+    place(node.a, { x, y, w, h: top }, panes, dividers, handles, `${path}a`);
+    place(node.b, { x, y: y + top, w, h: Math.max(1, h - top) }, panes, dividers, handles, `${path}b`);
   }
-  return { panes, dividers };
+  return { panes, dividers, handles };
 }
 
 export const canSplit = (rect, dir) => (dir === 'row'
@@ -80,6 +85,18 @@ export function neighbour(panes, id, direction) {
   return best?.other ?? null;
 }
 
+const clamp = (ratio) => Math.min(0.9, Math.max(0.1, ratio));
+
+/** Moves a handle from place() to a position on screen. */
+export function drag(node, { dir, area, path }, x, y) {
+  const ratio = clamp(dir === 'row' ? (x - area.x) / (area.w - 1) : (y - area.y) / area.h);
+  const visit = (n, rest) => {
+    if (!n?.dir) return n; // That split has gone.
+    return rest ? { ...n, [rest[0]]: visit(n[rest[0]], rest.slice(1)) } : { ...n, ratio };
+  };
+  return visit(node, path);
+}
+
 /** Moves the closest divider on the matching axis. */
 export function resize(node, id, direction, step = 0.05) {
   const dir = direction === 'left' || direction === 'right' ? 'row' : 'col';
@@ -90,7 +107,7 @@ export function resize(node, id, direction, step = 0.05) {
     const child = visit(n[side]);
     if (child !== n[side]) return { ...n, [side]: child };
     if (n.dir !== dir) return n;
-    return { ...n, ratio: Math.min(0.9, Math.max(0.1, n.ratio + delta)) };
+    return { ...n, ratio: clamp(n.ratio + delta) };
   };
   return visit(node);
 }

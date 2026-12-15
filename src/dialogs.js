@@ -6,13 +6,18 @@ import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
 import { cleanName } from './state.js';
 
-/** Draws a centred box and returns where its content starts. */
+/**
+ * Draws a centred box and returns where its content starts. Clicks outside it close the dialog.
+ * Clickable parts are { type: 'dialog', value }, and the value goes to the dialog's click().
+ */
 function box(grid, t, title, width, height) {
   const w = Math.min(width, grid.cols);
   const h = Math.min(height, grid.rows);
   const x = Math.floor((grid.cols - w) / 2);
   const y = Math.floor((grid.rows - h) / 2);
   grid.fill(x, y, w, h, t.text);
+  grid.area(0, 0, grid.cols, grid.rows, { type: 'outside' });
+  grid.area(x, y, w, h, { type: 'dialog' });
   grid.text(x, y, `╭${'─'.repeat(w - 2)}╮`, t.accent);
   grid.text(x, y + h - 1, `╰${'─'.repeat(w - 2)}╯`, t.accent);
   for (let r = y + 1; r < y + h - 1; r++) {
@@ -118,6 +123,12 @@ export class Picker {
     return false;
   }
 
+  click(index) {
+    this.error = '';
+    this.index = index;
+    return this.#toolKey('enter');
+  }
+
   #toolKey(key) {
     const n = this.choices.length;
     if (key === 'esc' || key === 'q') return true;
@@ -137,6 +148,7 @@ export class Picker {
       const { x, y, w } = box(grid, t, 'New session', 46, this.choices.length + 5);
       this.choices.forEach((c, i) => {
         const on = i === this.index;
+        grid.area(x, y + 1 + i, w, 1, { type: 'dialog', value: i });
         grid.text(x, y + 1 + i, `${on ? '❯' : ' '} ${i + 1} ${c.name}${c.installed ? '' : ' (not found)'}`, on ? t.strongAccent : c.installed ? t.text : t.dim, w);
       });
       grid.text(x, y + this.choices.length + 2, this.error || 'Enter to choose · Esc to cancel', this.error ? t.error : t.dim, w);
@@ -204,7 +216,11 @@ export class WorkspaceList {
     const direct = number >= 1 && number <= Math.min(n, 9);
     if (direct) this.index = number - 1;
     if (!direct && key !== 'enter') return false;
-    this.onDone(this.workspaces[this.index]);
+    return this.click(this.index);
+  }
+
+  click(index) {
+    this.onDone(this.workspaces[index]);
     return true;
   }
 
@@ -217,6 +233,7 @@ export class WorkspaceList {
       const on = at === this.index;
       const count = ws.panes.size === 1 ? '1 session' : `${ws.panes.size} sessions`;
       const number = at < 9 ? at + 1 : ' ';
+      grid.area(x, y + i, w, 1, { type: 'dialog', value: at });
       grid.text(x, y + i, `${on ? '❯' : ' '} ${number} ${ws.name}`, on ? t.strongAccent : t.text, w - count.length - 1);
       grid.text(x + w - count.length, y + i, count, t.dim);
     });
@@ -236,10 +253,18 @@ export class Confirm {
     return ['y', 'n', 'esc', 'ctrl+c', 'q'].includes(key);
   }
 
+  click(yes) {
+    if (yes) this.onYes();
+    return true;
+  }
+
   draw(grid, t) {
     const { x, y, w } = box(grid, t, 'Are you sure?', textWidth(this.question) + 6, 6);
     grid.text(x, y + 1, this.question, t.text, w);
-    grid.text(x, y + 3, 'y for yes · n for no', t.dim, w);
+    for (const [label, at, value] of [[' Yes (y) ', 0, true], [' No (n) ', 12, false]]) {
+      grid.text(x + at, y + 3, label, t.strongAccent, w - at);
+      grid.area(x + at, y + 3, label.length, 1, { type: 'dialog', value });
+    }
   }
 }
 
@@ -269,6 +294,10 @@ export class Help {
     return true;
   }
 
+  click() {
+    return true;
+  }
+
   draw(grid, t) {
     const keys = [...KEYS, [this.prefix, `send ${this.prefix} to the program`]];
     const { x, y, w } = box(grid, t, `Press ${this.prefix}, then`, 62, keys.length + 5);
@@ -277,6 +306,7 @@ export class Help {
       grid.text(x + 18, y + 1 + i, what, t.text, w - 18);
     });
     grid.text(x, y + keys.length + 2, 'Any key to close', t.dim, w);
+    grid.area(0, 0, grid.cols, grid.rows, { type: 'dialog', value: true });
   }
 }
 
@@ -311,6 +341,13 @@ export class SettingsDialog {
     do this.index = (this.index + by + n) % n; while (this.rows[this.index].heading);
   }
 
+  /** Clicking a value changes it: ‹ goes back, anywhere else goes forward. */
+  click({ index, by }) {
+    this.index = index;
+    if (by) this.#change(by);
+    return false;
+  }
+
   #change(by) {
     const { key } = this.rows[this.index];
     if (!key) {
@@ -332,11 +369,20 @@ export class SettingsDialog {
         grid.text(x, line, row.label, t.strong, w);
         return;
       }
-      const on = first + i === this.index;
+      const index = first + i;
+      const on = index === this.index;
       const value = fit(row.key ? `‹ ${this.settings.label(row.key)} ›` : '›', w - 4);
       grid.text(x, line, `${on ? '❯' : ' '} ${row.label}`, on ? t.strongAccent : t.text, w - textWidth(value) - 1);
-      grid.text(x + w - textWidth(value), line, value, on ? t.strongAccent : t.dim);
+      const valueAt = x + w - textWidth(value);
+      grid.text(valueAt, line, value, on ? t.strongAccent : t.dim);
+      // The label works as a switch, but only selects settings with several values.
+      const simple = !row.key || SETTINGS[row.key].type === 'bool';
+      grid.area(x, line, w, 1, { type: 'dialog', value: { index, by: simple ? 1 : 0 } });
+      if (!simple) {
+        grid.area(valueAt, line, textWidth(value), 1, { type: 'dialog', value: { index, by: 1 } });
+        grid.area(valueAt, line, 2, 1, { type: 'dialog', value: { index, by: -1 } });
+      }
     });
-    if (hint) grid.text(x, y + h - 1, '↑↓ to move · ←→ to change · Esc to close', t.dim, w);
+    if (hint) grid.text(x, y + h - 1, '↑↓ to move · ←→ or click to change · Esc to close', t.dim, w);
   }
 }

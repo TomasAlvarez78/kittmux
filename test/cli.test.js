@@ -32,6 +32,7 @@ while read -r line; do
     ask) printf '\\033]0;x\\007 enter to confirm - esc to cancel\\n' ;;
     idle) printf '\\033]0;\\342\\234\\263 ready\\007' ;;
     later) printf '\\033]0;\\342\\240\\202 busy\\007'; sleep 2; printf '\\033]0;\\342\\234\\263 ready\\007' ;;
+    askl) printf '\\033]0;\\342\\240\\202 busy\\007'; sleep 2; printf '\\033]0;x\\007 enter to confirm - esc to cancel\\n' ;;
     fail) echo broken; exit 9 ;;
   esac
 done
@@ -53,6 +54,25 @@ done
         await sleep(60);
       }
     };
+    // Finds text on screen and returns the mouse position of its first character.
+    s.at = (text) => {
+      const lines = s.screen().split('\n');
+      const y = lines.findIndex((l) => l.includes(text));
+      assert.ok(y >= 0, `No "${text}" in:\n${s.screen()}`);
+      return [lines[y].indexOf(text) + 1, y + 1];
+    };
+    s.mouse = (code, [x, y], up = false) => s.keys(`\x1b[<${code};${x};${y}${up ? 'm' : 'M'}`);
+    s.click = async (where) => {
+      const at = typeof where === 'string' ? s.at(where) : where;
+      await s.mouse(0, at);
+      await s.mouse(0, at, true);
+    };
+    s.drag = async (from, to, mods = 0) => {
+      await s.mouse(mods, from);
+      await s.mouse(32 + mods, to);
+      await s.mouse(mods, to, true);
+    };
+    s.on('clipboard', (data) => { s.clipboard = Buffer.from(data.split(';')[1], 'base64').toString(); });
     s.quits = async () => {
       await s.keys('\x02', 'q');
       assert.equal(await Promise.race([s.exited, sleep(8000, 'timeout')]), 0);
@@ -206,6 +226,137 @@ test('workspaces keep their own sessions, which go on running when hidden', unix
   await s.quits();
   assert.deepEqual(s.saved().workspaces.map((w) => w.name), ['Client A']);
   assert.ok(fs.existsSync(path.join(dir, 'state')));
+});
+
+test('everything clickable works', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.click('+ New session');
+  await s.sees(/New session ─/);
+  await s.click('5 Shell');
+  await s.sees(/which folder/);
+  await s.keys('\r');
+  await s.sees(/2 Shell/);
+  await s.click('1  $ Shell');
+  await s.sees(/▎1 {2}\$ Shell/);
+  // Clicking in a pane focuses it.
+  await s.click([110, 10]);
+  await s.sees(/▎2 {2}\$ Shell/);
+
+  await s.click('+ New workspace');
+  await s.keys('Two', '\r', '\r');
+  await s.sees(/▎Two/);
+  await s.click([2, 25]); // Outside the dialog closes it.
+  await s.sees(/No sessions/);
+  await s.click('Main');
+  await s.sees(/▎Main/);
+
+  await s.click('⚙ Settings');
+  await s.sees(/Settings ─/);
+  await s.click('Show the sidebar');
+  await s.sees(/Show the sidebar +‹ Off ›/);
+  await s.click('‹ Terminal');
+  await s.sees(/Theme +‹ Nord ›/);
+  await s.click('See all keys');
+  await s.sees(/Press Ctrl\+B, then/);
+  await s.click([5, 5]);
+  await s.keys('\x02', 'b');
+  await s.sees(/WORKSPACES/);
+
+  await s.click('Two');
+  await s.sees(/▎Two/);
+  await s.click('Main');
+  await s.keys('\x02', 'D');
+  await s.sees(/Close Main and its 2 sessions\?/);
+  await s.click('No (n)');
+  assert.doesNotMatch(s.screen(), /Are you sure/);
+  await s.keys('\x02', 'D');
+  await s.click('Yes (y)');
+  await s.sees(/▎Two/);
+  await s.keys('q');
+  assert.equal(await s.exited, 0);
+});
+
+test('drag to resize, wheel to scroll, select to copy', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('i=1; while [ $i -le 60 ]; do echo "row $i end"; i=$((i+1)); done\r');
+  await s.sees(/row 60 end/);
+  await s.mouse(64, [60, 10]);
+  await s.mouse(64, [60, 10]);
+  await s.sees(/↑6 /);
+  assert.doesNotMatch(s.screen(), /row 60 end/);
+
+  const [x, y] = s.at('row 50 end');
+  await s.drag([x + 4, y], [x + 5, y + 1]);
+  assert.equal(s.clipboard, '50 end\nrow 51');
+  await s.sees(/Copied/);
+  await s.click([x + 5, y]);
+  await s.click([x + 5, y]);
+  assert.equal(s.clipboard, '50');
+  // Typing returns to the newest lines.
+  await s.keys('\r');
+  await s.sees(/row 60 end/);
+
+  await s.keys('\x02', 'v', '5', '\r');
+  await s.sees(/2 Shell/);
+  const divider = s.screen().split('\n')[5].lastIndexOf('│') + 1;
+  await s.drag([divider, 6], [divider + 15, 6]);
+  await sleep(150);
+  assert.equal(s.screen().split('\n')[5].lastIndexOf('│') + 1, divider + 15);
+  await s.keys('stty size\r');
+  await s.sees(/28 32/);
+  await s.quits();
+});
+
+test('programs that use the mouse receive it, and Alt selects anyway', unix, async () => {
+  const { dir, open } = setup();
+  const script = path.join(dir, 'mouse.js');
+  fs.writeFileSync(script, `process.stdin.setRawMode(true);
+    process.stdout.write('\\x1b[?1049h\\x1b[?1002h\\x1b[?1006h\\x1b[Hfull screen text\\r\\n');
+    process.stdin.on('data', (d) => {
+      if (String(d) === 'n') process.stdout.write('\\x1b[?1002lplain\\r\\n');
+      else console.log(JSON.stringify(String(d)).slice(1, -1) + '\\r');
+    });`.replaceAll('\\\\', '\\'));
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys(`exec ${process.execPath} ${script}\r`);
+  await s.sees(/full screen text/);
+  const [x, y] = s.at('full screen text');
+  await s.click([x + 4, y + 2]);
+  await s.sees(/\[<0;5;3M/);
+  await s.sees(/\[<0;5;3m/);
+  await s.mouse(64, [x, y]);
+  await s.sees(/\[<64;1;1M/);
+  await s.drag([x, y], [x + 3, y], 8);
+  assert.equal(s.clipboard, 'full');
+  assert.doesNotMatch(s.screen(), /\[<8/);
+  // Without mouse support, a full-screen program gets arrow keys for the wheel.
+  await s.keys('n');
+  await s.sees(/plain/);
+  await s.mouse(65, [x, y]);
+  await s.sees(/u001b\[B/);
+  await s.quits();
+});
+
+test('jumping to a waiting session keeps the done mark of the others', unix, async () => {
+  const { open } = setup();
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('\x02', 'v', '1', '\r');
+  await s.sees(/2 Claude Code/);
+  await s.keys('askl\r', '\x02', 'h', 'later\r', '\x02', 'N', 'Two', '\r', '\r', '\x1b');
+  await s.sees(/▎Two/);
+  await s.sees(/Main +1 waiting/);
+  await sleep(1500); // The other one finishes too.
+  await s.keys('\x02', 'o');
+  await s.sees(/▎2 +▲ Claude Code/);
+  await s.sees(/1 +✓ Claude Code/);
+  await s.keys('\x02', 'o');
+  await s.sees(/▎1 +○ Claude Code/);
+  await s.quits();
 });
 
 test('a layout saved by version 0.2 opens as the Main workspace', unix, async () => {

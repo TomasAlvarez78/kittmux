@@ -1,3 +1,5 @@
+import { decodeMouse } from './mouse.js';
+
 const PASTE_START = '\x1b[200~';
 const PASTE_END = '\x1b[201~';
 // CSI, SS3, OSC, Alt+key, or one character.
@@ -16,8 +18,8 @@ const NAMES = {
 export const keyName = (raw) => NAMES[raw] ?? raw;
 
 /**
- * Splits terminal input into { type: 'key', raw }, { type: 'paste', text } and
- * { type: 'osc', data }. Sequences cut in half by a read are joined again.
+ * Splits terminal input into { type: 'key', raw }, { type: 'paste', text },
+ * { type: 'mouse', ... } (see decodeMouse) and { type: 'osc', data }. Sequences cut in half by a read are joined again.
  */
 export class InputParser {
   #rest = '';
@@ -61,7 +63,10 @@ export class InputParser {
       s = s.slice(raw.length);
       if (raw === PASTE_START) this.#paste = '';
       else if (raw.startsWith('\x1b]')) this.onToken({ type: 'osc', data: raw.slice(2).replace(/(\x07|\x1b\\)$/, '') });
-      else this.onToken({ type: 'key', raw });
+      else if (raw.startsWith('\x1b[<')) {
+        const mouse = decodeMouse(raw);
+        if (mouse) this.onToken({ type: 'mouse', ...mouse });
+      } else this.onToken({ type: 'key', raw });
     }
   }
 

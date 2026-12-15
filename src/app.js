@@ -5,19 +5,23 @@ import {
 import { InputParser, encode, keyName } from './input.js';
 import { findExecutable } from './launch.js';
 import * as layout from './layout.js';
+import { MOUSE_OFF, MOUSE_ON, encodeMouse } from './mouse.js';
 import { isWindows } from './platform.js';
 import { Grid, diff, fit } from './render.js';
+import { Selection } from './selection.js';
 import { STATUS, drawSidebar } from './sidebar.js';
 import { createTheme } from './theme.js';
 import { Workspace } from './workspace.js';
 
 const FRAME = 16;
+const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
+const DOUBLE_CLICK = 400;
 const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
 };
 // Alternate screen, marked pastes, no wheel-to-arrow translation, no automatic wrapping.
 const ENTER = '\x1b[?1049h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmux\x07';
-const LEAVE = '\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?25h\x1b[?1049l';
+const LEAVE = `${MOUSE_OFF}\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?25h\x1b[?1049l`;
 
 export class App {
   #workspaces = [];
@@ -25,6 +29,9 @@ export class App {
   #theme = null;
   #mode = 'normal'; // normal, prefix, resize or scroll
   #dialog = null;
+  #drag = null; // What the mouse button is holding: a divider, a selection or a program.
+  #lastClick = { time: 0 };
+  #resizeTimer = null;
   #note = '';
   #noteTimer = null;
   #colors = {};
@@ -72,6 +79,7 @@ export class App {
     for (const s of signals) process.on(s, onSignal);
     process.on('uncaughtException', onCrash);
     stdout.write(ENTER);
+    if (this.settings.get('mouse')) stdout.write(MOUSE_ON);
     try {
       // Pass the real terminal's colours on to tools that ask. Windows consoles may not answer.
       if (!isWindows) {
@@ -89,6 +97,7 @@ export class App {
     } finally {
       clearTimeout(this.#frameTimer);
       clearTimeout(this.#noteTimer);
+      clearTimeout(this.#resizeTimer);
       for (const s of signals) process.off(s, onSignal);
       process.off('uncaughtException', onCrash);
       stdin.off('data', onInput);
@@ -291,6 +300,12 @@ export class App {
       if (m) this.#colors[m[1]] = m[2];
       return;
     }
+    if (!this.#active) return; // Still starting.
+    if (token.type === 'mouse') {
+      this.#mouse(token);
+      this.#draw();
+      return;
+    }
     if (this.#dialog) {
       const dialog = this.#dialog;
       // The dialog may open another one, so only clear it if it's still this one.
@@ -325,11 +340,146 @@ export class App {
     if (!pane) {
       if (token.type === 'key') this.#command(token.raw); // Nothing is open, so skip the command key.
     } else if (pane.session) {
+      if (token.raw === '\x03' && pane.selection && !this.settings.get('copyOnSelect')) {
+        this.#copy(pane);
+        pane.select(null);
+        return;
+      }
       pane.write(encode(token, pane.session.term.modes));
     } else if (keyName(token.raw) === 'enter') {
       this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
       this.#save();
     }
+  }
+
+  // ---- Mouse ----
+
+  #mouse(event) {
+    const { kind, button, x, y } = event;
+    if (this.#drag && (kind === 'drag' || kind === 'release')) {
+      this.#drag.move?.(event);
+      if (kind === 'release') {
+        this.#drag.end?.(event);
+        this.#drag = null;
+      }
+      return;
+    }
+    const target = this.#frame?.hit(x, y);
+    if (!target) return;
+    if (this.#dialog) this.#mouseInDialog(event, target);
+    else if (target.type === 'pane') this.#mouseInPane(event, target);
+    else if (kind === 'press' && button === 0) this.#click(event, target);
+  }
+
+  #mouseInDialog({ kind, button }, target) {
+    const dialog = this.#dialog;
+    let close = false;
+    if (kind === 'wheel') dialog.input({ type: 'key', raw: button > 0 ? '\x1b[A' : '\x1b[B' });
+    else if (kind !== 'press' || button !== 0) return;
+    else if (target.type === 'outside') close = true;
+    else if (target.value !== undefined) close = dialog.click(target.value);
+    if (close && this.#dialog === dialog) this.#dialog = null;
+  }
+
+  #click({ x, y }, { type, workspace, id, handle }) {
+    const ws = this.#active;
+    this.#mode = 'normal';
+    if (type === 'workspace') {
+      if (workspace !== ws) this.#activate(workspace);
+    } else if (type === 'newWorkspace') this.#newWorkspace();
+    else if (type === 'session') this.#focus(id);
+    else if (type === 'newSession') this.#pick();
+    else if (type === 'settings') this.#openSettings();
+    else if (type === 'help') this.#openHelp();
+    if (!handle) return;
+    if (id !== undefined) this.#focus(id);
+    this.#drag = {
+      move: (e) => {
+        if (e.x === x && e.y === y) return;
+        ws.tree = layout.drag(ws.tree, handle, e.x, e.y);
+        this.#resizeTimer ??= setTimeout(() => {
+          this.#resizeTimer = null;
+          this.#arrange();
+        }, RESIZE_DELAY);
+      },
+      end: () => {
+        this.#arrange();
+        this.#save();
+      },
+    };
+  }
+
+  #mouseInPane(event, { pane, inner }) {
+    const { kind, button, x, y, alt } = event;
+    const { session } = pane;
+    // Positions inside the pane, kept within it while dragging outside.
+    const local = (e) => [
+      Math.min(inner.w - 1, Math.max(0, e.x - inner.x)), Math.min(inner.h - 1, Math.max(0, e.y - inner.y)),
+    ];
+    if (kind === 'press') {
+      this.#mode = 'normal';
+      this.#focus(pane.id);
+      pane.select(null);
+    }
+    if (!session) return;
+
+    const { term } = session;
+    const modes = { mode: term.modes.mouseTrackingMode, sgr: session.sgrMouse };
+    if (modes.mode !== 'none' && !alt && !pane.scroll) {
+      const send = (e) => session.write(encodeMouse(e, ...local(e), modes));
+      if (kind === 'press' || kind === 'wheel') send(event);
+      if (kind === 'press') this.#drag = { move: send };
+      return;
+    }
+    if (kind === 'wheel') {
+      const lines = this.settings.get('wheelLines');
+      if (term.buffer.active.type === 'normal') pane.scrollBy(button * lines);
+      else session.write(encode({ type: 'key', raw: button > 0 ? '\x1b[A' : '\x1b[B' }, term.modes).repeat(lines));
+      return;
+    }
+    if (kind === 'press' && button === 0) this.#startSelection(pane, { x, y }, local, inner);
+  }
+
+  #startSelection(pane, at, local, inner) {
+    const { term } = pane.session;
+    const position = (e) => {
+      const [x, y] = local(e);
+      return { x, line: Math.max(0, term.buffer.active.baseY - pane.scroll) + y };
+    };
+    const anchor = position(at);
+    const now = Date.now();
+    const last = this.#lastClick;
+    const double = now - last.time < DOUBLE_CLICK && last.x === at.x && last.y === at.y;
+    this.#lastClick = { time: double ? 0 : now, ...at };
+    if (double) {
+      const word = new Selection(term, anchor);
+      if (!word.selectWord()) return;
+      pane.select(word);
+      if (this.settings.get('copyOnSelect')) this.#copy(pane);
+      return;
+    }
+    const { session } = pane;
+    this.#drag = {
+      move: (e) => {
+        if (pane.session !== session) return; // It ended while selecting.
+        if (!pane.selection && e.x === at.x && e.y === at.y) return;
+        // Dragging past the edge scrolls.
+        if (e.y < inner.y) pane.scrollBy(1);
+        else if (e.y >= inner.y + inner.h) pane.scrollBy(-1);
+        if (pane.selection) pane.selection.extend(position(e));
+        else pane.select(new Selection(term, anchor, position(e)));
+      },
+      end: () => {
+        if (pane.selection && this.settings.get('copyOnSelect')) this.#copy(pane);
+      },
+    };
+  }
+
+  #copy(pane) {
+    const text = pane.selection.text();
+    if (!text.trim()) return;
+    this.stdout.write(`\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`);
+    this.#say('Copied', 2000);
   }
 
   #scrollKey(token) {
@@ -351,7 +501,7 @@ export class App {
     const { pane } = this.#active;
     const direction = DIRECTIONS[key];
     if (key === 'c') this.#pick();
-    else if (key === '?') this.#dialog = new Help(this.settings.label('prefix'));
+    else if (key === '?') this.#openHelp();
     else if (key === 's') this.#openSettings();
     else if (key === 'q') this.#askQuit();
     else if (key === 'b') {
@@ -387,15 +537,20 @@ export class App {
     }
   }
 
+  #openHelp() {
+    this.#dialog = new Help(this.settings.label('prefix'));
+  }
+
   #openSettings() {
     this.#dialog = new SettingsDialog(this.settings, {
       onChange: (key) => this.#settingChanged(key),
-      onKeys: () => { this.#dialog = new Help(this.settings.label('prefix')); },
+      onKeys: () => this.#openHelp(),
     });
   }
 
   #settingChanged(key) {
     if (this.settings.error) this.#say(`Couldn't save the settings: ${this.settings.error}`);
+    if (key === 'mouse') this.stdout.write(this.settings.get('mouse') ? MOUSE_ON : MOUSE_OFF);
     if (key === 'theme' || key === 'accent') this.#setTheme();
     if (key === 'sidebar' || key === 'sidebarWidth') this.#arrange();
     this.#draw();
@@ -410,6 +565,8 @@ export class App {
       this.#say('No other session needs you');
       return;
     }
+    // Set first: showing the workspace marks its focused session as seen.
+    found.ws.focused = found.pane.id;
     if (found.ws !== this.#active) this.#activate(found.ws);
     this.#focus(found.pane.id);
   }
@@ -461,7 +618,7 @@ export class App {
   }
 
   #draw() {
-    if (this.#frameTimer || this.#blocked || this.#quitting) return;
+    if (this.#frameTimer || this.#blocked || this.#quitting || !this.#active) return;
     this.#frameTimer = setTimeout(() => {
       this.#frameTimer = null;
       if (this.#quitting) return;
@@ -478,12 +635,21 @@ export class App {
     const grid = new Grid(columns, rows);
     const ws = this.#active;
     const { order } = ws;
-    const { panes, dividers } = this.#place();
+    const { panes, dividers, handles } = this.#place();
     if (ws.zoomed && ws.focused !== null) {
       this.#drawPane(grid, ws.focused, this.#area(), order);
     } else {
       for (const d of dividers) for (let y = d.y; y < d.y + d.h; y++) grid.set(d.x, y, '│', this.#theme.main.border);
       for (const [id, rect] of panes) this.#drawPane(grid, id, rect, order);
+      for (const handle of handles) {
+        if (handle.dir === 'row') grid.area(handle.x, handle.y, 1, handle.h, { type: 'handle', handle });
+        else {
+          // Stacked panes are resized by the title rows along the split. Clicking one also focuses it.
+          for (const [id, r] of panes) {
+            if (r.y === handle.y && r.x >= handle.x && r.x < handle.x + handle.w) grid.area(r.x, r.y, r.w, 1, { type: 'handle', handle, id });
+          }
+        }
+      }
     }
     if (!order.length && !this.#dialog) {
       const { x, w, h } = this.#area();
@@ -516,10 +682,13 @@ export class App {
     for (let x = rect.x; x < right; x++) grid.set(x, rect.y, '─', on ? t.accent : t.border);
     let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, on ? t.strongAccent : t.text, rect.w);
     x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, t[style], Math.max(0, right - x));
+    if (pane.scroll) x = grid.text(x, rect.y, `↑${pane.scroll} `, t.note, Math.max(0, right - x));
     if (right - x > 6) grid.text(x, rect.y, `${fit(pane.cwd, right - x - 1, true)} `, t.dim);
 
     const inner = { x: rect.x, y: rect.y + 1, w: rect.w, h: rect.h - 1 };
+    grid.area(rect.x, rect.y, rect.w, 1, { type: 'session', id });
     if (inner.h < 1) return;
+    grid.area(inner.x, inner.y, inner.w, inner.h, { type: 'pane', pane, inner });
     if (!pane.session) {
       if (!pane.message) return;
       const lines = [pane.message.title, ...pane.message.detail.split('\n'), '', `Enter to start it again · ${this.settings.label('prefix')} x to close`];
@@ -529,7 +698,7 @@ export class App {
       return;
     }
     const { term, cursorVisible } = pane.session;
-    grid.terminal(term, inner, pane.scroll);
+    grid.terminal(term, inner, pane.scroll, pane.selection?.tester());
     if (on && cursorVisible && pane.scroll === 0) {
       const { cursorX, cursorY } = term.buffer.active;
       const cx = Math.min(cursorX, inner.w - 1);
@@ -554,6 +723,8 @@ export class App {
     const gear = ' ⚙ Settings ';
     const x = grid.cols - gear.length;
     grid.text(x, y, gear, t.text);
+    grid.area(0, y, x, 1, { type: 'help' });
+    grid.area(x, y, gear.length, 1, { type: 'settings' });
     if (this.#active.zoomed) grid.text(x - 8, y, ' ZOOMED ', t.strongAccent);
   }
 }

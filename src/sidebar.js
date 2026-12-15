@@ -41,6 +41,7 @@ export function drawSidebar(grid, { workspaces, active, width, height, theme: t 
   let y = 0;
   line(y++, 1, 'WORKSPACES', t.dim);
   for (const ws of workspaces.slice(firstWs, firstWs + wsCount)) {
+    grid.area(0, y, inner, 1, { type: 'workspace', workspace: ws });
     const on = ws === active;
     const [text, style] = badge(ws);
     const textAt = inner - textWidth(text) - 1;
@@ -50,6 +51,7 @@ export function drawSidebar(grid, { workspaces, active, width, height, theme: t 
     y++;
   }
   line(y, 1, '+ New workspace', t.dim);
+  grid.area(0, y, inner, 1, { type: 'newWorkspace' });
   y += 2;
 
   line(y++, 1, 'SESSIONS', t.dim);
@@ -59,6 +61,7 @@ export function drawSidebar(grid, { workspaces, active, width, height, theme: t 
     const pane = active.panes.get(id);
     const on = id === active.focused;
     const { icon, label, style } = STATUS[pane.status];
+    grid.area(0, y, inner, 2, { type: 'session', id });
     if (on) {
       line(y, 0, '▎', t.strongAccent);
       line(y + 1, 0, '▎', t.strongAccent);
@@ -71,4 +74,5 @@ export function drawSidebar(grid, { workspaces, active, width, height, theme: t 
     y += 2;
   });
   line(y, 1, '+ New session', t.dim);
+  grid.area(0, y, inner, 1, { type: 'newSession' });
 }
