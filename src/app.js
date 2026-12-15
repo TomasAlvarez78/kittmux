@@ -1,14 +1,14 @@
 import { agents } from './agents/index.js';
-import { Confirm, Help, Picker } from './dialogs.js';
+import { Confirm, Help, Picker, SettingsDialog } from './dialogs.js';
 import { InputParser, encode, keyName } from './input.js';
 import { findExecutable } from './launch.js';
 import * as layout from './layout.js';
 import { Pane } from './pane.js';
 import { isWindows } from './platform.js';
 import { Grid, diff, fit } from './render.js';
-import { SIDEBAR_WIDTH, STATUS, drawSidebar } from './sidebar.js';
+import { STATUS, drawSidebar } from './sidebar.js';
+import { createTheme } from './theme.js';
 
-const PREFIX = '\x02'; // Ctrl+B
 const FRAME = 16;
 const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
@@ -22,7 +22,7 @@ export class App {
   #tree = null;
   #focused = null;
   #zoomed = false;
-  #sidebar = true;
+  #theme = null;
   #mode = 'normal'; // normal, prefix, resize or scroll
   #dialog = null;
   #note = '';
@@ -35,8 +35,10 @@ export class App {
   #crash = null;
   #done = Promise.withResolvers();
 
-  constructor({ store, stdin = process.stdin, stdout = process.stdout }) {
+  constructor({ store, settings, stdin = process.stdin, stdout = process.stdout }) {
     this.store = store;
+    this.settings = settings;
+    this.#setTheme();
     this.stdin = stdin;
     this.stdout = stdout;
   }
@@ -114,7 +116,6 @@ export class App {
 
   #restore(state) {
     this.#tree = state.layout;
-    this.#sidebar = state.sidebar !== false;
     this.#zoomed = state.zoomed === true;
     for (const saved of state.panes) this.#track(new Pane(saved));
     this.#focused = this.#panes.has(state.focused) ? state.focused : layout.leaves(this.#tree)[0] ?? null;
@@ -133,7 +134,8 @@ export class App {
     this.#panes.set(pane.id, pane);
     pane.on('change', () => this.#draw());
     pane.on('clipboard', (data) => this.stdout.write(`\x1b]52;${data}\x07`));
-    pane.on('waiting', () => this.stdout.write('\x07'));
+    pane.on('waiting', () => this.settings.get('bellWaiting') && this.stdout.write('\x07'));
+    pane.on('done', () => this.settings.get('bellDone') && this.stdout.write('\x07'));
     pane.on('restarted', () => {
       this.#say(`${pane.name}: nothing to resume, so a new conversation was started`);
       this.#save();
@@ -192,7 +194,6 @@ export class App {
         panes: [...this.#panes.values()].map((p) => p.saved()),
         focused: this.#focused,
         zoomed: this.#zoomed,
-        sidebar: this.#sidebar,
       });
     } catch (error) {
       this.#say(`Couldn't save the layout: ${error.message}`);
@@ -202,7 +203,8 @@ export class App {
   // ---- Placement ----
 
   get #sidebarWidth() {
-    return this.#sidebar && this.stdout.columns >= SIDEBAR_WIDTH * 3 ? SIDEBAR_WIDTH : 0;
+    const width = this.settings.get('sidebarWidth');
+    return this.settings.get('sidebar') && this.stdout.columns >= width * 3 ? width : 0;
   }
 
   #area() {
@@ -244,7 +246,7 @@ export class App {
     } else if (this.#mode === 'prefix') {
       this.#mode = 'normal';
       if (token.type === 'key') this.#command(token.raw);
-    } else if (token.raw === PREFIX) {
+    } else if (token.raw === this.settings.get('prefix')) {
       const pane = this.#panes.get(this.#focused);
       if (pane) pane.scroll = 0;
       this.#mode = 'prefix';
@@ -268,7 +270,7 @@ export class App {
   #send(token) {
     const pane = this.#panes.get(this.#focused);
     if (!pane) {
-      if (token.type === 'key') this.#command(token.raw); // Nothing is open, so skip Ctrl+B.
+      if (token.type === 'key') this.#command(token.raw); // Nothing is open, so skip the command key.
     } else if (pane.session) {
       pane.write(encode(token, pane.session.term.modes));
     } else if (keyName(token.raw) === 'enter') {
@@ -296,18 +298,18 @@ export class App {
     const pane = this.#panes.get(this.#focused);
     const direction = DIRECTIONS[key];
     if (key === 'c') this.#pick();
-    else if (key === '?') this.#dialog = new Help();
+    else if (key === '?') this.#dialog = new Help(this.settings.label('prefix'));
+    else if (key === 's') this.#openSettings();
     else if (key === 'q') this.#askQuit();
     else if (key === 'b') {
-      this.#sidebar = !this.#sidebar;
-      this.#arrange();
-      this.#save();
+      this.settings.step('sidebar', 1);
+      this.#settingChanged('sidebar');
     } else if (/^[1-9]$/.test(key)) {
       const id = layout.leaves(this.#tree)[key - 1];
       if (id !== undefined) this.#focus(id);
     } else if (key === 'o') this.#nextNeedingAttention();
     else if (!pane) return;
-    else if (raw === PREFIX) pane.write(PREFIX);
+    else if (raw === this.settings.get('prefix')) pane.write(raw);
     else if (key === 'v') this.#pick('row');
     else if (key === '-') this.#pick('col');
     else if (key === 'x') this.#askClose(pane);
@@ -323,6 +325,20 @@ export class App {
       const id = layout.neighbour(this.#place().panes, this.#focused, direction);
       if (id !== null) this.#focus(id);
     }
+  }
+
+  #openSettings() {
+    this.#dialog = new SettingsDialog(this.settings, {
+      onChange: (key) => this.#settingChanged(key),
+      onKeys: () => { this.#dialog = new Help(this.settings.label('prefix')); },
+    });
+  }
+
+  #settingChanged(key) {
+    if (this.settings.error) this.#say(`Couldn't save the settings: ${this.settings.error}`);
+    if (key === 'theme' || key === 'accent') this.#setTheme();
+    if (key === 'sidebar' || key === 'sidebarWidth') this.#arrange();
+    this.#draw();
   }
 
   #nextNeedingAttention() {
@@ -365,6 +381,10 @@ export class App {
 
   // ---- Drawing ----
 
+  #setTheme() {
+    this.#theme = createTheme(this.settings.get('theme'), this.settings.get('accent'));
+  }
+
   #say(text, ms = 5000) {
     this.#note = text;
     clearTimeout(this.#noteTimer);
@@ -396,19 +416,27 @@ export class App {
     if (this.#zoomed && this.#focused !== null) {
       this.#drawPane(grid, this.#focused, this.#area(), order);
     } else {
-      for (const d of dividers) for (let y = d.y; y < d.y + d.h; y++) grid.set(d.x, y, '│', '2');
+      for (const d of dividers) for (let y = d.y; y < d.y + d.h; y++) grid.set(d.x, y, '│', this.#theme.main.border);
       for (const [id, rect] of panes) this.#drawPane(grid, id, rect, order);
     }
     if (!order.length && !this.#dialog) {
       const { x, w, h } = this.#area();
       const text = 'No sessions. Press c to start one, or q to quit.';
-      grid.text(x + Math.max(0, Math.floor((w - text.length) / 2)), Math.floor(h / 2), text, '2', w);
+      grid.text(x + Math.max(0, Math.floor((w - text.length) / 2)), Math.floor(h / 2), text, this.#theme.terminal.dim, w);
     }
-    if (this.#sidebarWidth) drawSidebar(grid, order.map((id) => this.#panes.get(id)), this.#focused, rows - 1);
+    if (this.#sidebarWidth) {
+      drawSidebar(grid, {
+        panes: order.map((id) => this.#panes.get(id)),
+        focusedId: this.#focused,
+        width: this.#sidebarWidth,
+        height: rows - 1,
+        theme: this.#theme.sidebar,
+      });
+    }
     this.#drawFooter(grid, rows - 1);
     if (this.#dialog) {
       grid.cursor = null;
-      this.#dialog.draw(grid);
+      this.#dialog.draw(grid, this.#theme.dialog);
     }
     return grid;
   }
@@ -416,20 +444,21 @@ export class App {
   #drawPane(grid, id, rect, order) {
     const pane = this.#panes.get(id);
     const on = id === this.#focused;
+    const t = this.#theme.main;
     const { icon, label, style } = STATUS[pane.status];
     const right = rect.x + rect.w;
-    for (let x = rect.x; x < right; x++) grid.set(x, rect.y, '─', on ? '34' : '2');
-    let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, on ? '1;34' : '', rect.w);
-    x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, style, Math.max(0, right - x));
-    if (right - x > 6) grid.text(x, rect.y, `${fit(pane.cwd, right - x - 1, true)} `, '2');
+    for (let x = rect.x; x < right; x++) grid.set(x, rect.y, '─', on ? t.accent : t.border);
+    let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, on ? t.strongAccent : t.text, rect.w);
+    x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, t[style], Math.max(0, right - x));
+    if (right - x > 6) grid.text(x, rect.y, `${fit(pane.cwd, right - x - 1, true)} `, t.dim);
 
     const inner = { x: rect.x, y: rect.y + 1, w: rect.w, h: rect.h - 1 };
     if (inner.h < 1) return;
     if (!pane.session) {
       if (!pane.message) return;
-      const lines = [pane.message.title, ...pane.message.detail.split('\n'), '', 'Enter to start it again · Ctrl+B x to close'];
+      const lines = [pane.message.title, ...pane.message.detail.split('\n'), '', `Enter to start it again · ${this.settings.label('prefix')} x to close`];
       lines.slice(0, inner.h).forEach((line, i) => {
-        grid.text(inner.x + 1, inner.y + i, line, i === 0 ? '31' : '2', inner.w - 1);
+        grid.text(inner.x + 1, inner.y + i, line, i === 0 ? this.#theme.terminal.error : this.#theme.terminal.dim, inner.w - 1);
       });
       return;
     }
@@ -445,15 +474,16 @@ export class App {
   #drawFooter(grid, y) {
     const pane = this.#panes.get(this.#focused);
     const hints = {
-      normal: 'Ctrl+B then ? for keys',
-      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · z zoom · r resize · e scroll · b sidebar · x close · q quit',
+      normal: `${this.settings.label('prefix')} then ? for keys · s for settings`,
+      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · z zoom · r resize · e scroll · b sidebar · s settings · x close · q quit',
       resize: 'RESIZE  arrows or hjkl to move the divider · Esc when done',
       scroll: `SCROLL  ${pane?.scroll ?? 0} lines back · arrows, PgUp, PgDn · Esc to return`,
     };
     const on = this.#mode !== 'normal';
-    if (on) grid.fill(0, y, grid.cols, 1, '7');
+    const t = on ? this.#theme.bar : this.#theme.sidebar;
+    grid.fill(0, y, grid.cols, 1, t.text);
     const text = this.#note && !on ? this.#note : hints[this.#mode];
-    grid.text(1, y, text, on ? '7' : this.#note ? '33' : '2', grid.cols - 2);
-    if (this.#zoomed && !on) grid.text(grid.cols - 7, y, 'ZOOMED', '1;34');
+    grid.text(1, y, text, this.#note ? t.note : t.dim, grid.cols - 2);
+    if (this.#zoomed && !on) grid.text(grid.cols - 7, y, 'ZOOMED', t.strongAccent);
   }
 }

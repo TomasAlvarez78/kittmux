@@ -26,6 +26,7 @@ async function main(args) {
 
   const { findAgent } = await import('../src/agents/index.js');
   const { App } = await import('../src/app.js');
+  const { Settings } = await import('../src/settings.js');
   const { Store } = await import('../src/state.js');
   const fresh = args.includes('--fresh');
   const [open = null, ...extra] = args.filter((a) => a !== '--fresh');
@@ -41,14 +42,16 @@ async function main(args) {
       + 'Use "kittmux --fresh" for a separate window that won\'t be saved.');
   }
   try {
-    const options = { open };
+    const settings = new Settings(store);
+    const options = { open, note: settings.load() };
     if (other) options.note = 'This window won\'t be saved, because another kittmux is open';
     else if (fresh) store.backup();
     else {
       const { state, problem } = store.load();
-      Object.assign(options, { state, note: problem });
+      options.state = state;
+      if (problem) options.note = problem;
     }
-    await new App({ store }).run(options);
+    await new App({ store, settings }).run(options);
   } finally {
     store.unlock();
   }

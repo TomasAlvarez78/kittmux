@@ -157,6 +157,45 @@ test('a second window is refused, or opens unsaved with --fresh', unix, async ()
   await first.quits();
 });
 
+test('settings apply at once and survive a restart', unix, async () => {
+  const { dir, open } = setup();
+  const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'settings.json'), 'utf8'));
+  const cell = (s, x, y) => s.term.buffer.active.getLine(y).getCell(x);
+  let s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 's');
+  await s.sees(/Settings/);
+  // Down to the theme, then one step to Catppuccin Mocha.
+  await s.keys(...Array(7).fill('j'), 'l');
+  await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
+  assert.equal(saved().theme, 'catppuccin-mocha');
+  await s.keys('j', 'j', 'l', '\x1b');
+  await s.sees(/Ctrl\+A then \?/);
+  const checkColours = () => {
+    assert.equal(cell(s, 1, 0).getBgColor(), 0x181825); // Sidebar: Mantle
+    assert.equal(cell(s, 1, 0).getFgColor(), 0xcdd6f4); // Text
+    assert.equal(cell(s, 26, 0).getBgColor(), 0x1e1e2e); // Title row: Base
+    assert.equal(cell(s, 26, 0).getFgColor(), 0xcba6f7); // Mauve
+  };
+  checkColours();
+  // The old command key now belongs to the program.
+  await s.keys('\x01', 'b');
+  await s.sees(/^ 1 Shell/);
+  await s.keys('\x01', 'b', '\x01', 'q');
+  assert.equal(await s.exited, 0);
+
+  s = open();
+  await s.sees(/1 Shell/);
+  await sleep(100);
+  checkColours();
+  await s.keys('\x01', 's', 'k');
+  await s.sees(/❯ See all keys/);
+  await s.keys('\r');
+  await s.sees(/Press Ctrl\+A, then/);
+  await s.keys(' ', '\x01', 'q');
+  assert.equal(await s.exited, 0);
+});
+
 test('closing the window saves the layout and stops the sessions', unix, async () => {
   const { open } = setup();
   const s = open('shell');

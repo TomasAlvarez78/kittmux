@@ -13,7 +13,8 @@ const QUICK_EXIT = 15_000; // A resume that fails within this time falls back to
 
 /**
  * One pane: what it runs, where, and how it's doing. Emits 'change' when it needs
- * redrawing, 'waiting', 'finished' when its program ended normally, and 'clipboard'.
+ * redrawing, 'waiting' and 'done' on those status changes, 'finished' when its program
+ * ended normally, 'restarted' after a failed resume, and 'clipboard'.
  */
 export class Pane extends EventEmitter {
   #timer = null;
@@ -163,7 +164,7 @@ export class Pane extends EventEmitter {
     }
     if (next === this.status) return;
     this.status = next;
-    if (next === 'waiting') this.emit('waiting');
+    if (next === 'waiting' || next === 'done') this.emit(next);
     this.emit('change');
   }
 

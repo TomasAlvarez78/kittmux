@@ -1,25 +1,24 @@
-export const SIDEBAR_WIDTH = 25;
-
-/** Status icon, label and colour. Colours are the terminal's own, so they follow its theme. */
+/** Status icon, label and the name of its style in the theme. */
 export const STATUS = {
-  working: { icon: '●', label: 'working', style: '33' },
-  waiting: { icon: '▲', label: 'waiting for you', style: '1;31' },
-  idle: { icon: '○', label: 'idle', style: '2' },
-  done: { icon: '✓', label: 'done', style: '1;32' },
-  unknown: { icon: '·', label: 'starting', style: '2' },
-  ended: { icon: '×', label: 'ended', style: '31' },
-  shell: { icon: '$', label: '', style: '2' },
+  working: { icon: '●', label: 'working', style: 'working' },
+  waiting: { icon: '▲', label: 'waiting for you', style: 'waiting' },
+  idle: { icon: '○', label: 'idle', style: 'dim' },
+  done: { icon: '✓', label: 'done', style: 'done' },
+  unknown: { icon: '·', label: 'starting', style: 'dim' },
+  ended: { icon: '×', label: 'ended', style: 'error' },
+  shell: { icon: '$', label: '', style: 'dim' },
 };
 
-/** Draws the session list in the left columns. `panes` is in display order. */
-export function drawSidebar(grid, panes, focusedId, height) {
-  const inner = SIDEBAR_WIDTH - 1;
-  for (let y = 0; y < height; y++) grid.set(inner, y, '│', '2');
+/** Draws the session list in the left `width` columns. `panes` is in display order. */
+export function drawSidebar(grid, { panes, focusedId, width, height, theme: t }) {
+  const inner = width - 1;
+  grid.fill(0, 0, inner, height, t.text);
+  for (let y = 0; y < height; y++) grid.set(inner, y, '│', t.border);
   const waiting = panes.filter((p) => p.status === 'waiting').length;
-  grid.text(1, 0, 'kittmux', '1');
+  grid.text(1, 0, 'kittmux', t.strong);
   if (waiting) {
     const text = `${waiting} waiting`;
-    grid.text(inner - text.length - 1, 0, text, STATUS.waiting.style);
+    grid.text(inner - text.length - 1, 0, text, t.waiting);
   }
 
   // Each session takes two lines and a gap. Scroll so the focused one is visible.
@@ -31,13 +30,13 @@ export function drawSidebar(grid, panes, focusedId, height) {
     const on = pane.id === focusedId;
     const { icon, label, style } = STATUS[pane.status];
     if (y >= height) return;
-    if (on) grid.set(0, y, '▎', '1;34');
-    grid.text(1, y, `${first + i + 1}`, on ? '1;34' : '2');
-    grid.text(4, y, icon, style);
-    grid.text(6, y, pane.name, on ? '1' : '', inner - 6);
+    if (on) grid.set(0, y, '▎', t.strongAccent);
+    grid.text(1, y, `${first + i + 1}`, on ? t.strongAccent : t.dim);
+    grid.text(4, y, icon, t[style]);
+    grid.text(6, y, pane.name, on ? t.strong : t.text, inner - 6);
     if (y + 1 >= height) return;
-    if (on) grid.set(0, y + 1, '▎', '1;34');
-    const end = label ? grid.text(6, y + 1, `${label} `, style, inner - 6) : 6;
-    if (inner - end > 3) grid.text(end, y + 1, pane.folder, '2', inner - end);
+    if (on) grid.set(0, y + 1, '▎', t.strongAccent);
+    const end = label ? grid.text(6, y + 1, `${label} `, t[style], inner - 6) : 6;
+    if (inner - end > 3) grid.text(end, y + 1, pane.folder, t.dim, inner - end);
   });
 }

@@ -1,0 +1,57 @@
+// Colours are official palette values. "Terminal" uses the terminal's own 16 colours instead.
+const PALETTES = {
+  'catppuccin-mocha': {
+    main: '#1e1e2e', panel: '#181825', text: '#cdd6f4', dim: '#7f849c', border: '#45475a', accent: '#cba6f7',
+    working: '#f9e2af', waiting: '#f38ba8', done: '#a6e3a1',
+    accents: { blue: '#89b4fa', purple: '#cba6f7', green: '#a6e3a1', orange: '#fab387', pink: '#f5c2e7', teal: '#94e2d5' },
+  },
+  'tokyo-night': {
+    main: '#1a1b26', panel: '#16161e', text: '#c0caf5', dim: '#737aa2', border: '#3b4261', accent: '#7aa2f7',
+    working: '#e0af68', waiting: '#f7768e', done: '#9ece6a',
+    accents: { blue: '#7aa2f7', purple: '#bb9af7', green: '#9ece6a', orange: '#ff9e64', pink: '#ff007c', teal: '#1abc9c' },
+  },
+  gruvbox: {
+    main: '#282828', panel: '#1d2021', text: '#ebdbb2', dim: '#928374', border: '#504945', accent: '#fabd2f',
+    working: '#fabd2f', waiting: '#fb4934', done: '#b8bb26',
+    accents: { blue: '#83a598', purple: '#d3869b', green: '#b8bb26', orange: '#fe8019', pink: '#d3869b', teal: '#8ec07c' },
+  },
+  nord: {
+    main: '#2e3440', panel: '#292e39', text: '#d8dee9', dim: '#7b88a1', border: '#4c566a', accent: '#88c0d0',
+    working: '#ebcb8b', waiting: '#bf616a', done: '#a3be8c',
+    accents: { blue: '#81a1c1', purple: '#b48ead', green: '#a3be8c', orange: '#d08770', pink: '#b48ead', teal: '#8fbcbb' },
+  },
+};
+// Messages inside a pane sit on the terminal's own background, whatever the theme.
+const terminal = { text: '', dim: '2', error: '31' };
+const TERMINAL_ACCENTS = { theme: 34, blue: 34, purple: 35, green: 32, orange: 33, pink: 95, teal: 36 };
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(';');
+
+/**
+ * Returns the styles for each part of the window: { main, sidebar, dialog, bar, terminal }.
+ * Styles are SGR parameters. `terminal` has only text, dim and error.
+ */
+export function createTheme(name, accent = 'theme') {
+  const p = PALETTES[name];
+  if (!p) {
+    const a = TERMINAL_ACCENTS[accent];
+    const area = {
+      text: '', strong: '1', dim: '2', border: '2', accent: `${a}`, strongAccent: `1;${a}`,
+      working: '33', waiting: '1;31', done: '1;32', error: '31', note: '33',
+    };
+    const bar = Object.fromEntries(Object.keys(area).map((k) => [k, '7']));
+    return { main: area, sidebar: area, dialog: area, bar, terminal };
+  }
+  const build = (bg) => {
+    const fg = (color, bold = '') => `${bold}38;2;${rgb(color)};48;2;${rgb(bg)}`;
+    const a = p.accents[accent] ?? p.accent;
+    return {
+      text: fg(p.text), strong: fg(p.text, '1;'), dim: fg(p.dim), border: fg(p.border), accent: fg(a), strongAccent: fg(a, '1;'),
+      working: fg(p.working), waiting: fg(p.waiting, '1;'), done: fg(p.done, '1;'), error: fg(p.waiting), note: fg(p.working),
+    };
+  };
+  const main = build(p.main);
+  const panel = build(p.panel);
+  const bar = `38;2;${rgb(p.main)};48;2;${rgb(p.accents[accent] ?? p.accent)}`;
+  return { main, sidebar: panel, dialog: panel, bar: Object.fromEntries(Object.keys(main).map((k) => [k, bar])), terminal };
+}

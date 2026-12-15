@@ -85,10 +85,15 @@ export class Store {
   }
 
   save(state) {
+    this.write(this.file, { version: VERSION, ...state });
+  }
+
+  /** Writes a JSON file in one step, if this window may save. */
+  write(file, data) {
     if (!this.locked) return;
-    const temp = `${this.file}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify({ version: VERSION, ...state }, null, 2), { mode: 0o600 });
-    fs.renameSync(temp, this.file);
+    const temp = `${file}.tmp`;
+    fs.writeFileSync(temp, JSON.stringify(data, null, 2), { mode: 0o600 });
+    fs.renameSync(temp, file);
   }
 }
 
