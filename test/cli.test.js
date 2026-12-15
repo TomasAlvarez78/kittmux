@@ -37,12 +37,23 @@ while read -r line; do
   esac
 done
 `, { mode: 0o755 });
+  // Stands in for macOS's sound player and notes what it was asked to play.
+  const sounds = path.join(dir, 'sounds');
+  fs.writeFileSync(path.join(tools, 'afplay'), `#!/bin/sh\necho "$1" >> "${sounds}"\n`, { mode: 0o755 });
   const env = {
     ...process.env, SHELL: '/bin/sh', ENV: '', PS1: '$ ', PATH: `${tools}:${process.env.PATH}`, KITTMUX_STATE_DIR: path.join(dir, 'state'),
   };
   const open = (...args) => {
     const s = new Session({ file: process.execPath, args: [bin, ...args], cwd: project, cols: 120, rows: 30, env });
     opened.push(s);
+    let bells = 0;
+    s.term.onBell(() => { bells++; });
+    // How many alerts were heard, and on macOS, the last one.
+    s.heard = () => {
+      if (process.platform !== 'darwin') return [bells, null];
+      const played = fs.existsSync(sounds) ? fs.readFileSync(sounds, 'utf8').trim().split('\n') : [];
+      return [played.length, path.basename(played.at(-1) ?? '', '.aiff') || null];
+    };
     s.saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'state.json'), 'utf8'));
     s.sees = async (pattern) => {
       for (const end = Date.now() + 15_000; Date.now() < end; await sleep(30)) if (pattern.test(s.screen())) return;
@@ -226,6 +237,63 @@ test('workspaces keep their own sessions, which go on running when hidden', unix
   await s.quits();
   assert.deepEqual(s.saved().workspaces.map((w) => w.name), ['Client A']);
   assert.ok(fs.existsSync(path.join(dir, 'state')));
+});
+
+test('alerts make a sound, also from a hidden workspace', unix, async () => {
+  const { open } = setup();
+  const mac = process.platform === 'darwin';
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('askl\r');
+  await s.sees(/● working/);
+  await s.keys('\x02', 'N', 'Other', '\r', '\r', '5', '\r');
+  await s.sees(/Main +1 waiting/);
+  await sleep(300);
+  assert.deepEqual(s.heard(), [1, mac ? 'Ping' : null]);
+  await s.keys('\x02', 'o');
+  await s.sees(/▎Main/);
+  // Finishing is silent until it's switched on, which plays the sound once.
+  await s.keys('later\r', '\x02', 'w', '2');
+  await s.sees(/Main +1 done/);
+  await sleep(300);
+  assert.equal(s.heard()[0], 1);
+  await s.keys('\x02', 's');
+  await s.click('Sound when a session finishes');
+  await sleep(300);
+  assert.deepEqual(s.heard(), [2, mac ? 'Glass' : null]);
+  await s.click('Sound when a session needs you');
+  await sleep(300);
+  assert.equal(s.heard()[0], 2);
+  await s.keys('\x1b');
+  await s.quits();
+});
+
+test('sessions start in the folder chosen in the browser', unix, async () => {
+  const { dir, open } = setup();
+  fs.mkdirSync(path.join(dir, 'proj', 'client a', 'café'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'proj', 'website'));
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 'c', '5');
+  await s.sees(/which folder/);
+  await s.sees(/Opens in \S*\/proj │/);
+  await s.click('client a/');
+  await s.sees(/Opens in \S*\/proj\/client a │/);
+  await s.keys('\x1b[B', '\x1b[B');
+  await s.sees(/❯ café\//);
+  await s.sees(/Opens in \S*\/client a\/café/);
+  await s.keys('\r');
+  await s.sees(/2 Shell/);
+  assert.equal(s.saved().workspaces[0].panes[1].cwd, path.join(dir, 'proj', 'client a', 'café'));
+  await s.keys('\x02', 'c', '5', '\x1b[D', '\x1b[D', 'web');
+  await s.sees(/ website\//);
+  await s.sees(/No folder at \S*\/web │/);
+  await s.keys('\r');
+  await s.sees(/That folder doesn't exist/);
+  await s.keys('\t', '\r');
+  await s.sees(/3 Shell/);
+  assert.equal(s.saved().workspaces[0].panes[2].cwd, path.join(dir, 'proj', 'website'));
+  await s.quits();
 });
 
 test('everything clickable works', unix, async () => {

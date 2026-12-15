@@ -20,7 +20,7 @@ const key = (raw) => ({ type: 'key', raw });
 
 test('settings stay readable in a narrow window', () => {
   const rows = draw(40, 30);
-  assert.ok(rows.some((r) => /Bell when a session .*… ‹ On ›/.test(r)), rows.join('\n'));
+  assert.ok(rows.some((r) => /Sound when a session .*… ‹ On ›/.test(r)), rows.join('\n'));
   for (const r of draw(22, 30, (s) => s.set('theme', 'catppuccin-mocha')).filter((l) => l.includes('‹'))) {
     assert.match(r, /^│.*│$/);
   }

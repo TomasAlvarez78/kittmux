@@ -1,4 +1,5 @@
 import { agents } from './agents/index.js';
+import { Alerts } from './alert.js';
 import {
   Confirm, Help, Picker, SettingsDialog, WorkspaceForm, WorkspaceList,
 } from './dialogs.js';
@@ -48,6 +49,7 @@ export class App {
     this.#setTheme();
     this.stdin = stdin;
     this.stdout = stdout;
+    this.alerts = new Alerts(stdout);
   }
 
   /** Runs until the user quits. `open` is a tool to start straight away. */
@@ -198,8 +200,8 @@ export class App {
   #track(ws, pane) {
     pane.on('change', () => this.#draw());
     pane.on('clipboard', (data) => this.stdout.write(`\x1b]52;${data}\x07`));
-    pane.on('waiting', () => this.settings.get('bellWaiting') && this.stdout.write('\x07'));
-    pane.on('done', () => this.settings.get('bellDone') && this.stdout.write('\x07'));
+    pane.on('waiting', () => this.settings.get('bellWaiting') && this.alerts.play('waiting'));
+    pane.on('done', () => this.settings.get('bellDone') && this.alerts.play('done'));
     pane.on('restarted', () => {
       this.#say(`${pane.name}: nothing to resume, so a new conversation was started`);
       this.#save();
@@ -573,6 +575,8 @@ export class App {
   #settingChanged(key) {
     if (this.settings.error) this.#say(`Couldn't save the settings: ${this.settings.error}`);
     if (key === 'mouse') this.stdout.write(this.settings.get('mouse') ? MOUSE_ON : MOUSE_OFF);
+    if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
+    if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
     if (key === 'theme' || key === 'accent') this.#setTheme();
     if (key === 'sidebar' || key === 'sidebarWidth') this.#arrange();
     this.#draw();

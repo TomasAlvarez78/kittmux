@@ -12,8 +12,8 @@ export const SETTINGS = {
   wheelLines: { section: 'Mouse', label: 'Lines per wheel step', ...number(3, 1, 10) },
   sidebar: { section: 'Sidebar', label: 'Show the sidebar', ...bool(true) },
   sidebarWidth: { section: 'Sidebar', label: 'Width', ...number(25, 20, 40) },
-  bellWaiting: { section: 'Alerts', label: 'Bell when a session needs you', ...bool(true) },
-  bellDone: { section: 'Alerts', label: 'Bell when a session finishes', ...bool(false) },
+  bellWaiting: { section: 'Alerts', label: 'Sound when a session needs you', ...bool(true) },
+  bellDone: { section: 'Alerts', label: 'Sound when a session finishes', ...bool(false) },
   theme: {
     section: 'Colours', label: 'Theme',
     ...choice(['terminal', 'Terminal'], ['catppuccin-mocha', 'Catppuccin Mocha'], ['tokyo-night', 'Tokyo Night'], ['gruvbox', 'Gruvbox'], ['nord', 'Nord']),

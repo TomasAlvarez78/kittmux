@@ -1,6 +1,7 @@
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import {
+  completeName, isFolder, listFolder, resolveFolder, showFolder, splitTyped,
+} from './files.js';
 import { keyName } from './input.js';
 import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
@@ -28,61 +29,23 @@ function box(grid, t, title, width, height) {
   return { x: x + 2, y: y + 1, w: w - 4, h: h - 2 };
 }
 
-export function resolveFolder(text, base) {
-  const expanded = text.trim().replace(/^~(?=$|[\\/])/, os.homedir());
-  return path.resolve(base, expanded || '.');
-}
-
-/** Completes the last part of a folder path as far as it's unambiguous. */
-export function completeFolder(text, base) {
-  const cut = Math.max(text.lastIndexOf('/'), path.sep === '\\' ? text.lastIndexOf('\\') : -1) + 1;
-  const start = text === '~' ? 1 : cut;
-  const typed = text.slice(start);
-  if (text === '~') return `~${path.sep}`;
-  let names;
-  try {
-    const parent = resolveFolder(text.slice(0, start), base);
-    const same = path.sep === '\\' || process.platform === 'darwin'
-      ? (n) => n.toLowerCase().startsWith(typed.toLowerCase())
-      : (n) => n.startsWith(typed);
-    names = fs.readdirSync(parent)
-      .filter((n) => same(n) && (typed.startsWith('.') || !n.startsWith('.')))
-      .filter((n) => fs.statSync(path.join(parent, n), { throwIfNoEntry: false })?.isDirectory());
-  } catch {
-    return text;
-  }
-  if (!names.length) return text;
-  let common = names[0];
-  for (const n of names) while (!n.startsWith(common)) common = common.slice(0, -1);
-  if (common.length < typed.length) return text;
-  return text.slice(0, start) + common + (names.length === 1 ? path.sep : '');
-}
-
-const isFolder = (folder) => fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
-
-/** One line of editable text. With `base`, it's a folder path relative to it. */
+/** One line of editable text. */
 class TextField {
-  constructor(value, base = null) {
+  constructor(value) {
     this.value = value;
-    this.base = base;
   }
 
   input(token) {
     if (token.type === 'paste') this.#type(token.text.split(/[\r\n]/)[0]);
     if (token.type !== 'key') return;
     const key = keyName(token.raw);
-    if (key === 'tab' && this.base !== null) this.value = completeFolder(this.value, this.base);
-    else if (key === 'backspace') this.value = [...this.value].slice(0, -1).join('');
+    if (key === 'backspace') this.value = [...this.value].slice(0, -1).join('');
     else if (key === 'ctrl+u') this.value = '';
     else this.#type(token.raw);
   }
 
   #type(text) {
     if (!/\p{Cc}/u.test(text)) this.value += text; // Ignores arrows and other control keys.
-  }
-
-  get folder() {
-    return resolveFolder(this.value, this.base);
   }
 
   draw(grid, t, x, y, w) {
@@ -92,13 +55,114 @@ class TextField {
   }
 }
 
-const FOLDER_HINT = 'Enter to open · Tab to complete · Ctrl+U to clear · Esc to go back';
+const UP = '..';
+const BROWSER_HEIGHT = 17;
+
+/** A folder path that can be typed or browsed. `folder` is what's chosen right now. */
+export class FolderField {
+  constructor(cwd) {
+    this.base = cwd;
+    this.text = new TextField(showFolder(cwd));
+    this.#update();
+  }
+
+  input(token) {
+    const key = token.type === 'key' ? keyName(token.raw) : '';
+    const n = this.names.length;
+    const chosen = this.names[this.index];
+    if (key === 'down') this.index = Math.min(n - 1, this.index + 1);
+    else if (key === 'up') this.index = Math.max(-1, this.index - 1);
+    else if (key === 'pagedown') this.index = Math.min(n - 1, this.index + 10);
+    else if (key === 'pageup') this.index = Math.max(Math.min(n - 1, 0), this.index - 10);
+    else if (key === 'left') this.#enter(UP);
+    else if ((key === 'right' || key === 'tab') && chosen) this.#enter(chosen);
+    else {
+      if (key === 'tab') {
+        const { text, complete } = completeName(this.typed, this.listing.folders);
+        this.text.value = this.parent + text + (complete ? path.sep : '');
+      } else this.text.input(token);
+      this.#update();
+      return;
+    }
+    this.#choose();
+  }
+
+  click(name) {
+    this.#enter(name);
+  }
+
+  #enter(name) {
+    const inside = resolveFolder(this.parent, this.base);
+    // Going up from a half-typed name only clears the name.
+    if (name !== UP) this.text.value = this.parent + name + path.sep;
+    else this.text.value = this.typed ? this.parent : showFolder(path.dirname(inside));
+    this.#update();
+  }
+
+  /** Reads the folder being typed, and lists the ones inside that match. */
+  #update() {
+    [this.parent, this.typed] = splitTyped(this.text.value);
+    const inside = resolveFolder(this.parent, this.base);
+    if (this.inside !== inside) {
+      this.inside = inside;
+      this.listing = listFolder(inside);
+    }
+    const typed = this.typed.toLowerCase();
+    const shown = this.listing.folders.filter((n) => typed.startsWith('.') || !n.startsWith('.'));
+    const starts = shown.filter((n) => n.toLowerCase().startsWith(typed));
+    const contains = shown.filter((n) => !starts.includes(n) && n.toLowerCase().includes(typed));
+    const up = !typed && path.dirname(inside) !== inside ? [UP] : [];
+    this.names = [...up, ...starts, ...contains];
+    this.index = -1; // Nothing highlighted: Enter uses what's typed.
+    this.#choose();
+  }
+
+  #choose() {
+    const name = this.names[this.index];
+    this.folder = name ? path.resolve(this.inside, name) : resolveFolder(this.text.value, this.base);
+    this.exists = isFolder(this.folder);
+  }
+
+  /** Draws the field, where it leads and the folders inside, in as many rows as there are. */
+  draw(grid, t, { x, y, w, h }, error) {
+    this.text.draw(grid, t, x, y, w);
+    if (this.index >= 0) grid.cursor = null;
+    if (h >= 2) {
+      const label = this.exists ? 'Opens in ' : 'No folder at ';
+      const at = grid.text(x, y + 1, label, this.exists ? t.dim : t.error, w);
+      grid.text(at, y + 1, fit(this.folder, x + w - at, true), this.exists ? t.strong : t.error);
+    }
+    if (h >= 3) {
+      const hint = '↑↓ choose · → go in · ← go up · Enter to open here · Esc back';
+      grid.text(x, y + h - 1, error || hint, error ? t.error : t.dim, w);
+    }
+    const room = h - 5;
+    if (room < 1) return;
+    const top = y + 3;
+    const n = this.names.length;
+    if (!n || this.listing.error) {
+      grid.text(x + 2, top, this.listing.error || (this.typed ? 'No folder matches' : 'No folders in here'), t.dim, w - 2);
+      return;
+    }
+    const count = n > room ? Math.max(1, room - 1) : n;
+    const first = Math.max(0, Math.min(this.index - Math.floor(count / 2), n - count));
+    this.names.slice(first, first + count).forEach((name, i) => {
+      const on = first + i === this.index;
+      grid.text(x, top + i, `${on ? '❯' : ' '} ${name}${path.sep}`, on ? t.strongAccent : t.text, w);
+      grid.area(x, top + i, w, 1, { type: 'dialog', value: name });
+    });
+    if (count === n || room < 2) return;
+    const after = n - first - count;
+    const more = [first && `↑ ${first} more`, after && `↓ ${after} more`].filter(Boolean).join(' · ');
+    grid.text(x + 2, top + count, more, t.dim, w - 2);
+  }
+}
 
 /** Asks for a tool, then a folder. `choices` is [{ id, name, installed }]. */
 export class Picker {
   constructor({ choices, cwd, onDone }) {
     this.choices = choices;
-    this.field = new TextField(cwd, cwd);
+    this.field = new FolderField(cwd);
     this.onDone = onDone;
     this.index = Math.max(0, choices.findIndex((c) => c.installed));
     this.step = 'tool';
@@ -123,9 +187,13 @@ export class Picker {
     return false;
   }
 
-  click(index) {
+  click(value) {
     this.error = '';
-    this.index = index;
+    if (this.step === 'folder') {
+      this.field.click(value);
+      return false;
+    }
+    this.index = value;
     return this.#toolKey('enter');
   }
 
@@ -154,9 +222,8 @@ export class Picker {
       grid.text(x, y + this.choices.length + 2, this.error || 'Enter to choose · Esc to cancel', this.error ? t.error : t.dim, w);
       return;
     }
-    const { x, y, w } = box(grid, t, `${this.choices[this.index].name}: which folder?`, 70, 6);
-    this.field.draw(grid, t, x, y + 1, w);
-    grid.text(x, y + 3, this.error || FOLDER_HINT, this.error ? t.error : t.dim, w);
+    const inner = box(grid, t, `${this.choices[this.index].name}: which folder?`, 70, BROWSER_HEIGHT);
+    this.field.draw(grid, t, inner, this.error);
   }
 }
 
@@ -165,7 +232,7 @@ export class WorkspaceForm {
   constructor({ title, name = '', cwd = null, onDone }) {
     this.title = title;
     this.name = new TextField(name);
-    this.folder = cwd === null ? null : new TextField(cwd, cwd);
+    this.folder = cwd === null ? null : new FolderField(cwd);
     this.onDone = onDone;
     this.step = 'name';
     this.error = '';
@@ -189,11 +256,21 @@ export class WorkspaceForm {
     return false;
   }
 
+  click(name) {
+    this.error = '';
+    if (this.step === 'folder') this.folder.click(name);
+    return false;
+  }
+
   draw(grid, t) {
-    const asksName = this.step === 'name';
-    const { x, y, w } = box(grid, t, asksName ? this.title : `${cleanName(this.name.value)}: which folder?`, 70, 6);
-    this[this.step].draw(grid, t, x, y + 1, w);
-    const hint = asksName ? 'Type a name · Enter to continue · Esc to cancel' : FOLDER_HINT;
+    if (this.step === 'folder') {
+      const inner = box(grid, t, `${cleanName(this.name.value)}: which folder?`, 70, BROWSER_HEIGHT);
+      this.folder.draw(grid, t, inner, this.error);
+      return;
+    }
+    const { x, y, w } = box(grid, t, this.title, 70, 6);
+    this.name.draw(grid, t, x, y + 1, w);
+    const hint = 'Type a name · Enter to continue · Esc to cancel';
     grid.text(x, y + 3, this.error || hint, this.error ? t.error : t.dim, w);
   }
 }
