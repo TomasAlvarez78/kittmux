@@ -296,6 +296,70 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   await s.quits();
 });
 
+test('the files panel shows folders and files beside the session', unix, async () => {
+  const { dir, open } = setup();
+  const proj = path.join(dir, 'proj');
+  fs.mkdirSync(path.join(proj, 'docs'));
+  fs.mkdirSync(path.join(proj, '.git'));
+  fs.writeFileSync(path.join(proj, '.env'), 'x');
+  fs.writeFileSync(path.join(proj, 'docs', 'setup.md'), '# Set up\n\nRun **this** now\n');
+  fs.writeFileSync(path.join(proj, 'code.js'), 'first();\nsecond();\n');
+  let s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 'f');
+  await s.sees(/Files.*×/);
+  await s.sees(/▸ docs\/[^]*code\.js/);
+  assert.doesNotMatch(s.screen(), /\.env|\.git/);
+  await s.keys('.');
+  await s.sees(/\.env/);
+  assert.doesNotMatch(s.screen(), /\.git/);
+  await s.keys('g', '\r');
+  await s.sees(/▾ docs\/[^]*setup\.md/);
+  await s.click('setup.md');
+  await s.sees(/‹ docs\/setup\.md[^]*Set up[^]*Run this now/);
+  // The session gets the keyboard back, with the panel still open and the pane narrower.
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.keys('stty size\r');
+  await s.sees(/28 49/);
+  // Changes on disk appear by themselves.
+  fs.writeFileSync(path.join(proj, 'docs', 'setup.md'), '# Changed\n');
+  await s.sees(/Changed/);
+  const [x, y] = s.at('Changed');
+  await s.drag([x, y], [x + 3, y]);
+  assert.equal(s.clipboard, 'Chan');
+  await s.click('‹ docs');
+  await s.click('code.js');
+  await s.sees(/1 {2}first\(\);/);
+  const from = s.at('first();');
+  await s.drag([from[0] - 3, from[1]], [from[0] + 20, from[1] + 1]);
+  assert.equal(s.clipboard, 'first();\nsecond();');
+  // Dragging the edge resizes the panel.
+  await s.drag([75, 10], [65, 10]);
+  await s.keys('\x1b');
+  await sleep(150);
+  await s.keys('clear; stty size\r');
+  await s.sees(/28 40/);
+  // Too narrow for both: the panel covers the session, and Esc removes it.
+  s.resize(80, 24);
+  await s.sees(/│ ‹ code\.js|‹ code\.js/);
+  await s.keys('\x02', 'l', '\x1b');
+  await s.sees(/1 Shell/);
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /code\.js/);
+  s.resize(120, 30);
+  await s.keys('\x02', 'f', '\x1b');
+  await sleep(100);
+  await s.quits();
+  s = open();
+  await s.sees(/Files.*×/);
+  await s.click('×');
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /Files/);
+  await s.quits();
+  assert.equal(s.saved().panel, null);
+});
+
 test('everything clickable works', unix, async () => {
   const { open } = setup();
   const s = open('shell');
@@ -507,7 +571,7 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(7).fill('j'), 'l');
+  await s.keys(...Array(8).fill('j'), 'l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

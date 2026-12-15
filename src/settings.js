@@ -12,6 +12,7 @@ export const SETTINGS = {
   wheelLines: { section: 'Mouse', label: 'Lines per wheel step', ...number(3, 1, 10) },
   sidebar: { section: 'Sidebar', label: 'Show the sidebar', ...bool(true) },
   sidebarWidth: { section: 'Sidebar', label: 'Width', ...number(25, 20, 40) },
+  panelWidth: { section: 'Side panel', label: 'Width', ...number(46, 24, 160) },
   bellWaiting: { section: 'Alerts', label: 'Sound when a session needs you', ...bool(true) },
   bellDone: { section: 'Alerts', label: 'Sound when a session finishes', ...bool(false) },
   theme: {

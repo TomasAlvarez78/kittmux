@@ -8,8 +8,10 @@ import { findExecutable } from './launch.js';
 import * as layout from './layout.js';
 import { MOUSE_OFF, MOUSE_ON, encodeMouse } from './mouse.js';
 import { isWindows } from './platform.js';
+import { Panel } from './panel.js';
 import { Grid, diff, fit } from './render.js';
 import { Selection } from './selection.js';
+import { SETTINGS } from './settings.js';
 import { STATUS, drawSidebar } from './sidebar.js';
 import { createTheme } from './theme.js';
 import { Workspace } from './workspace.js';
@@ -17,6 +19,8 @@ import { Workspace } from './workspace.js';
 const FRAME = 16;
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
+const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
+const PANEL_KEYS = { f: 'files' };
 const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
 };
@@ -33,6 +37,7 @@ export class App {
   #drag = null; // What the mouse button is holding: a divider, a selection or a program.
   #lastClick = { time: 0 };
   #resizeTimer = null;
+  #panelWidth = null; // While its edge is being dragged.
   #note = '';
   #noteTimer = null;
   #colors = {};
@@ -50,6 +55,7 @@ export class App {
     this.stdin = stdin;
     this.stdout = stdout;
     this.alerts = new Alerts(stdout);
+    this.panel = new Panel({ settings, onChange: () => this.#draw(), onCopy: (text) => this.#copyText(text) });
   }
 
   /** Runs until the user quits. `open` is a tool to start straight away. */
@@ -92,12 +98,14 @@ export class App {
       if (note) this.#say(note, 10_000);
       const saved = state ?? { active: 1, workspaces: [{ id: 1, name: 'Main', cwd }] };
       for (const w of saved.workspaces) this.#addWorkspace(w);
+      this.panel.restore(saved.panel);
       this.#activate(this.#workspaces.find((w) => w.id === saved.active) ?? this.#workspaces[0]);
       if (open) this.#open(open, cwd);
       else if (!this.#active.panes.size) this.#pick();
       this.#draw();
       await this.#done.promise;
     } finally {
+      this.panel.close();
       clearTimeout(this.#frameTimer);
       clearTimeout(this.#noteTimer);
       clearTimeout(this.#resizeTimer);
@@ -243,6 +251,7 @@ export class App {
 
   #focus(id) {
     this.#active.focused = id;
+    this.panel.focused = false;
     this.#updateFocus();
     if (this.#active.zoomed) this.#arrange();
     this.#draw();
@@ -257,7 +266,7 @@ export class App {
 
   #save() {
     try {
-      this.store?.save({ active: this.#active.id, workspaces: this.#workspaces.map((w) => w.saved()) });
+      this.store?.save({ active: this.#active.id, panel: this.panel.tab, workspaces: this.#workspaces.map((w) => w.saved()) });
     } catch (error) {
       this.#say(`Couldn't save the layout: ${error.message}`);
     }
@@ -270,9 +279,22 @@ export class App {
     return this.settings.get('sidebar') && this.stdout.columns >= width * 3 ? width : 0;
   }
 
+  /** Where the panel is, or null. With `covers`, it lies over the panes instead of beside them. */
+  #panelArea() {
+    if (!this.panel.tab) return null;
+    const left = this.#sidebarWidth;
+    const total = Math.max(1, this.stdout.columns - left);
+    const width = this.#panelWidth ?? this.settings.get('panelWidth');
+    const covers = this.panel.wide || total - width < MIN_PANES;
+    const w = covers ? total : width;
+    return { x: left + total - w, y: 0, w, h: Math.max(1, this.stdout.rows - 1), covers };
+  }
+
   #area() {
     const x = this.#sidebarWidth;
-    return { x, y: 0, w: Math.max(1, this.stdout.columns - x), h: Math.max(1, this.stdout.rows - 1) };
+    const panel = this.#panelArea();
+    const taken = panel && !panel.covers ? panel.w : 0;
+    return { x, y: 0, w: Math.max(1, this.stdout.columns - x - taken), h: Math.max(1, this.stdout.rows - 1) };
   }
 
   #place(ws = this.#active) {
@@ -343,6 +365,11 @@ export class App {
 
   #send(token) {
     const { pane } = this.#active;
+    if (this.panel.focused) {
+      this.panel.input(token);
+      if (!this.panel.focused) this.#leavePanel();
+      return;
+    }
     if (!pane) {
       if (token.type === 'key') this.#command(token.raw); // Nothing is open, so skip the command key.
     } else if (pane.session) {
@@ -356,6 +383,53 @@ export class App {
       this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
       this.#save();
     }
+  }
+
+  // ---- Side panel ----
+
+  /** Opens a tab, or closes the panel if that tab is already open. */
+  #togglePanel(tab) {
+    if (this.panel.tab === tab) this.panel.close();
+    else this.panel.show(tab);
+    this.#arrange();
+    this.#save();
+  }
+
+  #closePanel() {
+    this.panel.close();
+    this.#arrange();
+    this.#save();
+  }
+
+  /** Back to the session. A panel that covers it has to go. */
+  #leavePanel() {
+    this.panel.focused = false;
+    this.panel.wide = false;
+    if (this.#panelArea()?.covers) this.#closePanel();
+    else this.#arrange();
+  }
+
+  #dragPanel(from) {
+    const finish = () => {
+      if (this.#panelWidth === null) return;
+      this.settings.set('panelWidth', this.#panelWidth);
+      this.#panelWidth = null;
+      this.#arrange();
+    };
+    this.#drag = {
+      move: (e) => {
+        if (this.#panelWidth === null && e.x === from.x) return;
+        const { min, max } = SETTINGS.panelWidth;
+        const room = this.stdout.columns - this.#sidebarWidth - MIN_PANES;
+        this.#panelWidth = Math.max(min, Math.min(max, room, this.stdout.columns - e.x));
+        this.#resizeTimer ??= setTimeout(() => {
+          this.#resizeTimer = null;
+          this.#arrange();
+        }, RESIZE_DELAY);
+      },
+      end: finish,
+      cancel: finish,
+    };
   }
 
   // ---- Mouse ----
@@ -374,6 +448,14 @@ export class App {
     if (!target) return;
     if (this.#dialog) this.#mouseInDialog(event, target);
     else if (target.type === 'pane') this.#mouseInPane(event, target);
+    else if (target.type === 'panel') {
+      if (kind === 'press') this.#mode = 'normal';
+      const { tab } = this.panel;
+      this.#drag = this.panel.mouse(event, target);
+      if (this.panel.tab === tab) return;
+      this.#arrange();
+      this.#save();
+    } else if (target.type === 'panelEdge' && kind === 'press' && button === 0) this.#dragPanel(event);
     else if (kind === 'press' && button === 0) this.#click(event, target);
   }
 
@@ -500,7 +582,10 @@ export class App {
   }
 
   #copy(pane) {
-    const text = pane.selection.text();
+    this.#copyText(pane.selection.text());
+  }
+
+  #copyText(text) {
     if (!text.trim()) return;
     this.stdout.write(`\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`);
     this.#say('Copied', 2000);
@@ -542,7 +627,14 @@ export class App {
     } else if (key === 'N') this.#newWorkspace();
     else if (key === 'W') this.#renameWorkspace(this.#active);
     else if (key === 'D') this.#closeWorkspace(this.#active);
-    else if (!pane) return;
+    else if (PANEL_KEYS[key]) this.#togglePanel(PANEL_KEYS[key]);
+    else if (this.panel.focused && key === 'x') this.#closePanel();
+    else if (this.panel.focused && key === 'z') {
+      this.panel.wide = !this.panel.wide;
+      this.#arrange();
+    } else if (this.panel.focused && direction) {
+      if (direction === 'left') this.#leavePanel();
+    } else if (!pane) return;
     else if (raw === this.settings.get('prefix')) pane.write(raw);
     else if (key === 'v') this.#pick('row');
     else if (key === '-') this.#pick('col');
@@ -558,6 +650,7 @@ export class App {
     } else if (direction) {
       const id = layout.neighbour(this.#place().panes, pane.id, direction);
       if (id !== null) this.#focus(id);
+      else if (direction === 'right' && this.panel.tab) this.panel.focused = true;
     }
   }
 
@@ -578,7 +671,7 @@ export class App {
     if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
     if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
     if (key === 'theme' || key === 'accent') this.#setTheme();
-    if (key === 'sidebar' || key === 'sidebarWidth') this.#arrange();
+    if (key === 'sidebar' || key === 'sidebarWidth' || key === 'panelWidth') this.#arrange();
     this.#draw();
   }
 
@@ -691,6 +784,12 @@ export class App {
         theme: this.#theme.sidebar,
       });
     }
+    const area = this.#panelArea();
+    if (area) {
+      this.panel.follow({ pane: ws.pane ?? null, cwd: ws.pane?.cwd ?? ws.cwd });
+      this.panel.draw(grid, this.#theme.main, area, !area.covers);
+      if (this.panel.focused || area.covers) grid.cursor = null;
+    }
     this.#drawFooter(grid, rows - 1);
     if (this.#dialog) {
       grid.cursor = null;
@@ -701,7 +800,7 @@ export class App {
 
   #drawPane(grid, id, rect, order) {
     const pane = this.#active.panes.get(id);
-    const on = id === this.#active.focused;
+    const on = id === this.#active.focused && !this.panel.focused;
     const t = this.#theme.main;
     const { icon, label, style } = STATUS[pane.status];
     const right = rect.x + rect.w;
@@ -736,7 +835,7 @@ export class App {
     const { pane } = this.#active;
     const hints = {
       normal: `${this.settings.label('prefix')} then ? for keys`,
-      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · w workspaces · z zoom · r resize · e scroll · s settings · x close · q quit · ? all keys',
+      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · w workspaces · z zoom · r resize · e scroll · f files · s settings · x close · q quit · ? all keys',
       resize: 'RESIZE  arrows or hjkl to move the divider · Esc when done',
       scroll: `SCROLL  ${pane?.scroll ?? 0} lines back · arrows, PgUp, PgDn · Esc to return`,
     };

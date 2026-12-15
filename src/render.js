@@ -4,7 +4,7 @@ const ZERO = /^[\p{Mn}\p{Me}\p{Cf}]$/u;
 const charWidth = (ch) => (ch >= ' ' && ch <= '~' ? 1 : ZERO.test(ch) ? 0 : WIDE.test(ch) ? 2 : 1);
 
 /** Splits text into [character with its combining marks, width]. Control characters are dropped. */
-function measure(text) {
+export function measure(text) {
   const out = [];
   for (const ch of text.replace(/\p{Cc}/gu, '')) {
     const w = charWidth(ch);

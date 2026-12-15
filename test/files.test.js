@@ -109,3 +109,46 @@ test('a sound player that fails falls back to the bell', { skip: process.platfor
   });
   assert.equal(await bell, '\x07');
 });
+
+test('odd folders and names do not break the browser', () => {
+  const dir = temp();
+  for (const n of ['.git', 'App', 'apple']) fs.mkdirSync(path.join(dir, n));
+  const f = new FolderField(dir);
+  f.input(key('.'));
+  assert.deepEqual(f.names, ['.git']);
+  f.input(key('\x7f'));
+  f.input({ type: 'paste', text: `${'x'.repeat(5000)}/a` }); // Too long for any file system.
+  assert.equal(f.exists, false);
+  assert.equal(showFolder('/work', path.posix, '/'), '/work/');
+  assert.equal(showFolder('/Users/a/work', path.posix, '/Users/a/'), '~/work/');
+  assert.equal(completeName('a', ['App', 'apple'], true).text.toLowerCase(), 'app');
+  // What can be highlighted is also on screen.
+  const gone = new FolderField(path.join(dir, 'gone'));
+  gone.input(key('\x1b[B'));
+  const grid = new Grid(60, 15);
+  gone.draw(grid, createTheme('terminal').dialog, { x: 0, y: 0, w: 60, h: 15 }, '');
+  assert.match(grid.chars.join(''), /doesn't exist/);
+  assert.match(grid.chars.join(''), /❯ \.\./);
+});
+
+test('needing the user replaces the sound for finishing', { skip: process.platform === 'win32' }, async () => {
+  const dir = temp();
+  const player = path.join(dir, 'player');
+  fs.writeFileSync(player, `#!/bin/sh\necho "$1" >> "${dir}/log"\nexec sleep 1\n`, { mode: 0o755 });
+  const out = [];
+  const alerts = new Alerts({ write: (s) => out.push(s) }, { platform: 'linux' });
+  alerts.player = player;
+  alerts.play('done');
+  const first = alerts.child;
+  const log = () => (fs.existsSync(path.join(dir, 'log')) ? fs.readFileSync(path.join(dir, 'log'), 'utf8').match(/aiff/g).length : 0);
+  const played = async (n) => { while (log() < n) await new Promise((r) => { setTimeout(r, 20); }); };
+  await played(1);
+  alerts.play('waiting');
+  alerts.play('waiting');
+  alerts.play('done');
+  await played(2);
+  await new Promise((r) => { setTimeout(r, 100); });
+  assert.equal(first.signalCode, 'SIGTERM');
+  assert.equal(log(), 2);
+  assert.deepEqual(out, []);
+});

@@ -23,9 +23,13 @@ export class Alerts {
     }
     if (this.#playing === kind || this.#playing === 'waiting') return;
     this.#playing = kind;
+    this.child?.kill(); // Cuts short the sound for finishing.
     const child = spawn(this.player, [`/System/Library/Sounds/${SOUNDS[kind]}.aiff`], { stdio: 'ignore' });
+    this.child = child;
     const end = (ok) => {
-      if (this.#playing === kind) this.#playing = null;
+      if (this.child !== child) return;
+      this.child = null;
+      this.#playing = null;
       if (!ok) this.#bell();
     };
     child.on('error', () => end(false));

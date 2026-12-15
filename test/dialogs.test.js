@@ -28,7 +28,7 @@ test('settings stay readable in a narrow window', () => {
 
 test('the selected setting is visible even in a tiny window', () => {
   for (let h = 3; h < 24; h++) {
-    const rows = draw(60, h, (s, d) => { for (let i = 0; i < 7; i++) d.input(key('j')); });
+    const rows = draw(60, h, (s, d) => { for (let i = 0; i < 8; i++) d.input(key('j')); });
     assert.ok(rows.some((r) => r.includes('❯ Theme')), `${h} rows:\n${rows.join('\n')}`);
   }
 });

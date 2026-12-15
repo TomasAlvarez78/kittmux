@@ -141,8 +141,9 @@ export class FolderField {
     const top = y + 3;
     const n = this.names.length;
     if (!n || this.listing.error) {
-      grid.text(x + 2, top, this.listing.error || (this.typed ? 'No folder matches' : 'No folders in here'), t.dim, w - 2);
-      return;
+      const problem = this.listing.error || (this.typed ? 'No folder matches' : 'No folders in here');
+      grid.text(x + 2, top + (room > n ? n : 0), problem, t.dim, w - 2);
+      if (!n || room <= n) return;
     }
     const count = n > room ? Math.max(1, room - 1) : n;
     const first = Math.max(0, Math.min(this.index - Math.floor(count / 2), n - count));
@@ -356,6 +357,7 @@ const KEYS = [
   ['e', 'scroll back (arrows, PgUp, then Esc)'],
   ['w', 'choose a workspace'],
   ['N  W  D', 'new, rename or close a workspace'],
+  ['f', 'show or hide the files'],
   ['b', 'show or hide the sidebar'],
   ['x', 'close the current pane'],
   ['s', 'settings'],
