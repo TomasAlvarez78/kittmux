@@ -20,7 +20,7 @@ const FRAME = 16;
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
 const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
-const PANEL_KEYS = { f: 'files' };
+const PANEL_KEYS = { f: 'files', p: 'plan', u: 'usage' };
 const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
 };
@@ -139,6 +139,11 @@ export class App {
     return this.#workspaces.flatMap((w) => [...w.panes.values()]);
   }
 
+  /** Whether another session has the same tool and folder. */
+  #isShared(pane) {
+    return this.#allPanes().some((p) => p !== pane && p.agent && p.agent === pane?.agent && p.cwd === pane.cwd);
+  }
+
   #addWorkspace(saved) {
     const ws = new Workspace(saved);
     this.#workspaces.push(ws);
@@ -154,9 +159,8 @@ export class App {
     this.#updateFocus();
     if (!ws.started) {
       ws.started = true;
-      const key = (p) => `${p.agent?.id} ${p.cwd}`;
       for (const pane of ws.panes.values()) {
-        const shared = this.#allPanes().filter((p) => key(p) === key(pane)).length > 1;
+        const shared = this.#isShared(pane);
         this.#start(ws, pane, { resume: pane.conversation !== null, shared });
         if (shared && pane.agent?.sharedHint) this.#say(pane.agent.sharedHint, 10_000);
       }
@@ -389,6 +393,10 @@ export class App {
 
   /** Opens a tab, or closes the panel if that tab is already open. */
   #togglePanel(tab) {
+    if (tab === 'usage' && !this.settings.get('usageTab')) {
+      this.#say('The Usage tab is switched off in Settings');
+      return;
+    }
     if (this.panel.tab === tab) this.panel.close();
     else this.panel.show(tab);
     this.#arrange();
@@ -668,6 +676,7 @@ export class App {
   #settingChanged(key) {
     if (this.settings.error) this.#say(`Couldn't save the settings: ${this.settings.error}`);
     if (key === 'mouse') this.stdout.write(this.settings.get('mouse') ? MOUSE_ON : MOUSE_OFF);
+    if (key === 'usageTab' && this.panel.tab === 'usage') this.#closePanel();
     if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
     if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
     if (key === 'theme' || key === 'accent') this.#setTheme();
@@ -786,7 +795,7 @@ export class App {
     }
     const area = this.#panelArea();
     if (area) {
-      this.panel.follow({ pane: ws.pane ?? null, cwd: ws.pane?.cwd ?? ws.cwd });
+      this.panel.follow({ pane: ws.pane ?? null, cwd: ws.pane?.cwd ?? ws.cwd, shared: this.#isShared(ws.pane) });
       this.panel.draw(grid, this.#theme.main, area, !area.covers);
       if (this.panel.focused || area.covers) grid.cursor = null;
     }
@@ -835,7 +844,7 @@ export class App {
     const { pane } = this.#active;
     const hints = {
       normal: `${this.settings.label('prefix')} then ? for keys`,
-      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · w workspaces · z zoom · r resize · e scroll · f files · s settings · x close · q quit · ? all keys',
+      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · w workspaces · z zoom · r resize · e scroll · f files · p plan · u usage · s settings · x close · q quit · ? all keys',
       resize: 'RESIZE  arrows or hjkl to move the divider · Esc when done',
       scroll: `SCROLL  ${pane?.scroll ?? 0} lines back · arrows, PgUp, PgDn · Esc to return`,
     };

@@ -29,6 +29,7 @@ export class Pane extends EventEmitter {
     this.cwd = cwd;
     this.conversation = conversation;
     this.session = null;
+    this.since = 0; // When its conversation started, or 0 if it continues an older one.
     this.status = this.agent ? 'unknown' : 'shell';
     this.focused = false;
     this.message = null; // Shown instead of a running program.
@@ -87,6 +88,7 @@ export class Pane extends EventEmitter {
       this.conversation = randomUUID();
       args = this.agent.start(this.conversation);
     }
+    this.since = resume && args.length ? 0 : Date.now();
     const command = resolveCommand(this.agent.command, args);
     if (!command) throw new Error(`${this.name} isn't installed or isn't on PATH`);
     return command;
@@ -94,7 +96,8 @@ export class Pane extends EventEmitter {
 
   #ended(code, resumeFailed) {
     this.#cancelCheck();
-    if (code === 0) {
+    // A shell exits with the status of its last command, so any code is normal once it was used.
+    if (code === 0 || (!this.agent && this.#prompted)) {
       this.emit('finished');
     } else if (resumeFailed) {
       // Usually the conversation was never saved because nothing was typed in it.

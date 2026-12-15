@@ -357,7 +357,7 @@ const KEYS = [
   ['e', 'scroll back (arrows, PgUp, then Esc)'],
   ['w', 'choose a workspace'],
   ['N  W  D', 'new, rename or close a workspace'],
-  ['f', 'show or hide the files'],
+  ['f  p  u', 'files, plan or usage, in the side panel'],
   ['b', 'show or hide the sidebar'],
   ['x', 'close the current pane'],
   ['s', 'settings'],

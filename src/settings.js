@@ -13,6 +13,7 @@ export const SETTINGS = {
   sidebar: { section: 'Sidebar', label: 'Show the sidebar', ...bool(true) },
   sidebarWidth: { section: 'Sidebar', label: 'Width', ...number(25, 20, 40) },
   panelWidth: { section: 'Side panel', label: 'Width', ...number(46, 24, 160) },
+  usageTab: { section: 'Side panel', label: 'Show the Usage tab', ...bool(true) },
   bellWaiting: { section: 'Alerts', label: 'Sound when a session needs you', ...bool(true) },
   bellDone: { section: 'Alerts', label: 'Sound when a session finishes', ...bool(false) },
   theme: {

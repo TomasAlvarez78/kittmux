@@ -22,6 +22,7 @@ function setup() {
   fs.mkdirSync(project);
   // Stands in for Claude Code: resuming works only for conversations that were used.
   fs.writeFileSync(path.join(tools, 'claude'), `#!/bin/sh
+[ "$1" = --safe-mode ] && cat "${dir}/claude-usage" && exit
 echo "args: $1 $2"
 if [ "$1" = --resume ] && [ ! -f "${dir}/$2" ]; then echo none; exit 1; fi
 while read -r line; do
@@ -37,11 +38,15 @@ while read -r line; do
   esac
 done
 `, { mode: 0o755 });
+  fs.writeFileSync(path.join(tools, 'agy'), `#!/bin/sh
+echo run >> "${dir}/agy-runs"
+[ -f "${dir}/agy-usage" ] && cat "${dir}/agy-usage"
+`, { mode: 0o755 });
   // Stands in for macOS's sound player and notes what it was asked to play.
   const sounds = path.join(dir, 'sounds');
   fs.writeFileSync(path.join(tools, 'afplay'), `#!/bin/sh\necho "$1" >> "${sounds}"\n`, { mode: 0o755 });
   const env = {
-    ...process.env, SHELL: '/bin/sh', ENV: '', PS1: '$ ', PATH: `${tools}:${process.env.PATH}`, KITTMUX_STATE_DIR: path.join(dir, 'state'),
+    ...process.env, SHELL: '/bin/sh', ENV: '', PS1: '$ ', PATH: `${tools}:${process.env.PATH}`, HOME: dir, SHELL_SESSIONS_DISABLE: '1', CLAUDE_CONFIG_DIR: '', COPILOT_HOME: '', KITTMUX_STATE_DIR: path.join(dir, 'state'),
   };
   const open = (...args) => {
     const s = new Session({ file: process.execPath, args: [bin, ...args], cwd: project, cols: 120, rows: 30, env });
@@ -119,7 +124,7 @@ test('split, type, resize, zoom, quit and restore', unix, async () => {
 
   s = open();
   await s.sees(/1 Shell.*2 Shell/);
-  await s.keys('exit\r');
+  await s.keys('false\r', 'exit\r');
   await s.sees(/▎1 {2}\$ Shell/);
   await s.keys('exit\r');
   await s.sees(/No sessions/);
@@ -360,6 +365,70 @@ test('the files panel shows folders and files beside the session', unix, async (
   assert.equal(s.saved().panel, null);
 });
 
+test('the plan panel follows the session and its changes', unix, async () => {
+  const { dir, open } = setup();
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('\x02', 'p');
+  await s.sees(/No plan in this session yet/);
+  const id = s.saved().workspaces[0].panes[0].conversation;
+  const plans = path.join(dir, '.claude', 'plans');
+  fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(path.join(plans, 'other-of-00000000-0000-4000-8000-000000000000.md'), '# Not mine');
+  fs.writeFileSync(path.join(plans, `nice-name-of-${id}.md`), '# Build it\n\n1. First step');
+  await s.sees(/Claude Code[^]*Changed[^]*Build it[^]*1\. First step/);
+  fs.writeFileSync(path.join(plans, `nice-name-of-${id}.md`), '# Build it\n\n1. Better step');
+  await s.sees(/Better step/);
+  // A second one is newer, so it's shown; the first is a click away.
+  await sleep(20);
+  fs.writeFileSync(path.join(plans, `nice-name-of-${id}-agent-1.md`), '# Second');
+  await s.sees(/‹ 1 of 2 ›[^]*Second/);
+  await s.click('of 2');
+  await s.sees(/‹ 2 of 2 ›[^]*Better step/);
+  // Another session doesn't show this one's plan.
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.keys('\x02', '-', '5', '\r');
+  await s.sees(/This isn't an AI session/);
+  await s.click('1  ');
+  await s.sees(/Better step/);
+  await s.quits();
+});
+
+test('the usage panel reads each tool, and copes when one fails', unix, async () => {
+  const { dir, open } = setup();
+  const result = 'You are using your subscription\n\nCurrent session: 34% used · 3h of 5h · resets Dec 15 at 9:40pm (America/Cordoba)\nCurrent week (all models): 95% used · day 6 of 7 · resets Dec 17 at 3pm (America/Cordoba)\n\nLast 24h · 395 requests · 7 sessions';
+  fs.writeFileSync(path.join(dir, 'claude-usage'), JSON.stringify({ result }));
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 'u');
+  await s.sees(/Claude Code *\n[^]*5 hours +█+░+ +34%[^]*resets Dec 15 at 9:40pm/);
+  await s.sees(/Week +█+░+ +95%[^]*24 hours +395 requests/);
+  await s.sees(/Antigravity[^]*Couldn't read usage/);
+  const runs = () => fs.readFileSync(path.join(dir, 'agy-runs'), 'utf8').length;
+  const before = runs();
+  fs.writeFileSync(path.join(dir, 'agy-usage'), JSON.stringify({
+    command: { data: { groups: [{ name: 'Gemini Models', buckets: [
+      { window: 'weekly', remaining_fraction: 0.86, reset_time: '2026-12-19T21:55:53Z' }, { window: '5h', remaining_fraction: 0.9 },
+    ] }] } },
+  }));
+  await s.keys('r');
+  await s.sees(/Antigravity · Gemini Models[^]*5 hours +█+░+ +10%[^]*Week +█+░+ +14%/);
+  assert.equal(runs(), before * 2);
+  await s.keys('\x02', 'u', '\x02', 'u'); // Reopening straight away shows what's known.
+  await s.sees(/Gemini Models/);
+  assert.equal(runs(), before * 2);
+  await s.keys('\x1b');
+  await s.click('⚙ Settings');
+  await s.click('Show the Usage tab');
+  await s.keys('\x1b');
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /Gemini Models/);
+  await s.keys('\x02', 'u');
+  await s.sees(/switched off in Settings/);
+  await s.quits();
+});
+
 test('everything clickable works', unix, async () => {
   const { open } = setup();
   const s = open('shell');
@@ -571,7 +640,7 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(8).fill('j'), 'l');
+  await s.keys(...Array(9).fill('j'), 'l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

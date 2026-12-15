@@ -1,12 +1,17 @@
 import path from 'node:path';
+import { agents } from './agents/index.js';
 import { listFolder, readText, showFolder, stampOf } from './files.js';
 import { keyName } from './input.js';
+import { findExecutable } from './launch.js';
+import { wrap } from './markdown.js';
 import { fit, textWidth } from './render.js';
 import { Viewer } from './viewer.js';
 
-export const TABS = { files: 'Files' };
+export const TABS = { files: 'Files', plan: 'Plan', usage: 'Usage' };
 const CHECK_EVERY = 1000;
 const DOUBLE_CLICK = 400;
+const USAGE_EVERY = 5 * 60_000;
+const USAGE_FRESH = 30_000; // Opening the tab again this soon doesn't read it again.
 
 /** The files below one folder: a tree, or one open file. */
 class Files {
@@ -163,9 +168,195 @@ class Files {
   }
 }
 
+/** The plan of a session, or a choice of them. */
+class Plan {
+  #chosen = null;
+
+  constructor(pane, shared) {
+    this.pane = pane;
+    this.shared = shared;
+    this.viewer = new Viewer();
+    this.plans = [];
+    this.refresh();
+  }
+
+  refresh() {
+    const { agent, conversation, cwd, since } = this.pane ?? {};
+    const before = `${this.file} ${this.stamp} ${this.plans.length} ${this.note}`;
+    const { plans, note = '' } = agent?.plans && conversation
+      ? agent.plans({ conversation, cwd, since, shared: this.shared }) : { plans: [] };
+    this.plans = plans;
+    this.note = note;
+    // The newest, unless the user picked another one.
+    this.index = Math.max(0, plans.findIndex((p) => p.file === this.#chosen));
+    const plan = plans[this.index];
+    if (!plan) this.file = null;
+    else if (plan.file !== this.file || stampOf(plan.file) !== this.stamp) {
+      this.file = plan.file;
+      const { text, error, stamp } = readText(plan.file);
+      this.stamp = stamp;
+      this.error = error;
+      this.viewer.show(`${conversation} ${plan.file}`, text, true);
+    }
+    return before !== `${this.file} ${this.stamp} ${this.plans.length} ${this.note}`;
+  }
+
+  get document() {
+    return this.file && !this.error ? this.viewer : null;
+  }
+
+  key(name) {
+    const by = { left: -1, h: -1, right: 1, l: 1 }[name];
+    if (by) this.step(by);
+    else this.document?.key(name);
+  }
+
+  step(by) {
+    const n = this.plans.length;
+    if (n < 2) return;
+    this.#chosen = this.plans[(this.index + by + n) % n].file;
+    this.refresh();
+  }
+
+  wheel(lines) {
+    this.document?.scrollBy(lines);
+  }
+
+  get hint() {
+    return `↑↓ scroll${this.plans.length > 1 ? ' · ←→ other plans' : ''} · Esc session`;
+  }
+
+  draw(grid, t, { x, y, w, h }) {
+    const { agent } = this.pane ?? {};
+    if (!this.file) {
+      const lines = !agent ? ['This isn\'t an AI session.']
+        : !agent.plans ? [`kittmux can't show ${agent.name} plans yet.`]
+          : ['No plan in this session yet.', `It appears here when ${agent.name}`, 'writes one.'];
+      lines.slice(0, h).forEach((line, i) => grid.text(x, y + i, line, t.dim, w));
+      return;
+    }
+    const { changed } = this.plans[this.index];
+    const date = new Date(changed);
+    const today = date.toDateString() === new Date().toDateString();
+    const time = date.toLocaleString([], today ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
+    const { progress } = this.viewer;
+    grid.text(x, y, agent.name, t.strong, w);
+    if (progress) grid.text(x + w - progress.length, y, progress, t.dim);
+    let row = y + 1;
+    grid.text(x, row, `Changed ${time}`, t.dim, w);
+    if (this.plans.length > 1) {
+      const choice = `‹ ${this.index + 1} of ${this.plans.length} ›`;
+      const at = x + w - choice.length;
+      grid.text(at, row, choice, t.accent);
+      grid.area(at, row, 3, 1, { type: 'panel', plan: -1 });
+      grid.area(at + 3, row, choice.length - 3, 1, { type: 'panel', plan: 1 });
+    }
+    if (this.note && h > 8) {
+      for (const { spans } of wrap([[this.note, 'text']], w)) grid.text(x, ++row, spans.map(([s]) => s).join(''), t.note, w);
+    }
+    const inner = { x, y: row + 2, w, h: y + h - row - 2 };
+    if (inner.h < 1) return;
+    if (this.error) grid.text(x, inner.y, this.error, t.error, w);
+    else {
+      this.viewer.draw(grid, t, inner);
+      grid.area(inner.x, inner.y, inner.w, inner.h, { type: 'panel', viewer: this.viewer, inner });
+    }
+  }
+}
+
+/** How much of each installed tool's limit is used. Reads only while it's on screen. */
+class Usage {
+  #reading = false;
+
+  constructor(onChange) {
+    this.onChange = onChange;
+    this.tools = [];
+    this.read = 0;
+    this.scroll = 0;
+  }
+
+  refresh() {
+    if (Date.now() - this.read >= USAGE_EVERY) this.update();
+    return false;
+  }
+
+  /** Reads all tools at once. Old figures stay until new ones arrive. */
+  async update(minAge = 0) {
+    if (this.#reading || Date.now() - this.read < minAge) return;
+    this.#reading = true;
+    this.read = Date.now();
+    const old = new Map(this.tools.map((tool) => [tool.agent, tool]));
+    this.tools = agents.filter((a) => a.usage && findExecutable(a.command))
+      .map((agent) => old.get(agent) ?? { agent, groups: [], problem: '' });
+    await Promise.all(this.tools.map(async (tool) => {
+      try {
+        tool.groups = await tool.agent.usage();
+        tool.problem = '';
+      } catch (error) {
+        tool.problem = error.message === 'no answer' ? 'Didn\'t answer in time' : 'Couldn\'t read usage';
+      }
+      tool.done = true;
+      this.onChange();
+    }));
+    this.#reading = false;
+    this.onChange();
+  }
+
+  key(name) {
+    if (name === 'r') this.update();
+    else if (name === 'up' || name === 'k') this.scroll--;
+    else if (name === 'down' || name === 'j') this.scroll++;
+  }
+
+  wheel(lines) {
+    this.scroll += Math.sign(lines);
+  }
+
+  get hint() {
+    return `${this.#reading ? 'Reading…' : 'r read again'} · Esc session`;
+  }
+
+  draw(grid, t, { x, y, w, h }) {
+    const lines = [];
+    const add = (...parts) => lines.push(parts);
+    const labels = Math.min(12, Math.floor(w / 3));
+    for (const { agent, groups, problem, done } of this.tools) {
+      if (!groups.length) add([agent.name, t.strong]);
+      for (const { name, rows } of groups) {
+        if (lines.length && lines.at(-1).length) add();
+        add([name, t.strong]);
+        for (const { label, used, resets, text } of rows) {
+          const start = [fit(label, labels - 1).padEnd(labels), t.dim];
+          if (text !== undefined) {
+            add(start, [text, t.text]);
+            continue;
+          }
+          const size = Math.max(4, Math.min(30, w - labels - 5));
+          const full = used > 0 ? Math.max(1, Math.round(used * size)) : 0;
+          const style = used >= 0.9 ? t.waiting : used >= 0.7 ? t.working : t.done;
+          add(start, ['█'.repeat(full), style], ['░'.repeat(size - full), t.dim], [`${Math.round(used * 100)}%`.padStart(5), t.text]);
+          if (resets) add([' '.repeat(labels), t.dim], [`resets ${resets}`, t.dim]);
+        }
+      }
+      if (problem) add([`${problem}${groups.length ? '; these are older figures' : ''}`, t.error]);
+      else if (!done) add(['Reading…', t.dim]);
+      add();
+    }
+    if (!this.tools.length) add(['No AI tools found', t.dim]);
+    else if (this.read) add([`Read at ${new Date(this.read).toLocaleTimeString([], { timeStyle: 'short' })}. Bars show what's used.`, t.dim]);
+    this.scroll = Math.max(0, Math.min(this.scroll, lines.length - h));
+    lines.slice(this.scroll, this.scroll + h).forEach((parts, i) => {
+      let at = x;
+      for (const [text, style] of parts) at = grid.text(at, y + i, text, style, Math.max(0, x + w - at));
+    });
+  }
+}
+
 /** The panel beside the sessions. It follows the focused one. */
 export class Panel {
   #files = new Map(); // One per folder, so each keeps its place.
+  #plans = new WeakMap(); // One per session.
+  #usage;
   #timer = null;
   #lastClick = { time: 0 };
 
@@ -177,11 +368,17 @@ export class Panel {
     this.tab = null;
     this.focused = false;
     this.wide = false;
+    this.#usage = new Usage(onChange);
+  }
+
+  /** The tabs the settings allow. */
+  get tabs() {
+    return Object.keys(TABS).filter((tab) => tab !== 'usage' || this.settings.get('usageTab'));
   }
 
   /** Opens the tab saved last time, without taking the keyboard. */
   restore(tab) {
-    if (!Object.hasOwn(TABS, tab ?? '')) return;
+    if (!this.tabs.includes(tab)) return;
     this.show(tab);
     this.focused = false;
   }
@@ -189,8 +386,9 @@ export class Panel {
   show(tab) {
     this.tab = tab;
     this.focused = true;
-    this.#timer ??= setInterval(() => this.view?.refresh?.() && this.onChange(), CHECK_EVERY);
-    this.view?.refresh?.();
+    this.#timer ??= setInterval(() => this.view?.refresh() && this.onChange(), CHECK_EVERY);
+    if (tab === 'usage') this.#usage.update(USAGE_FRESH);
+    else this.view?.refresh();
   }
 
   close() {
@@ -201,14 +399,22 @@ export class Panel {
     this.wide = false;
   }
 
-  /** Says which session to show, as { pane, cwd }. */
+  /** Says which session to show, as { pane, cwd, shared }. */
   follow(target) {
     this.target = target;
   }
 
   get view() {
-    if (this.tab !== 'files' || !this.target) return null;
-    const { cwd } = this.target;
+    if (this.tab === 'usage') return this.#usage;
+    if (!this.tab || !this.target) return null;
+    const { pane, cwd, shared } = this.target;
+    if (this.tab === 'plan') {
+      if (!pane) return new Plan(null, false);
+      let plan = this.#plans.get(pane);
+      if (!plan) this.#plans.set(pane, plan = new Plan(pane, shared));
+      plan.shared = shared;
+      return plan;
+    }
     let view = this.#files.get(cwd);
     if (!view) this.#files.set(cwd, view = new Files(cwd));
     return view;
@@ -227,7 +433,7 @@ export class Panel {
       if (viewer?.selection) this.#copy(viewer);
     } else if (name === 'esc') this.focused = false;
     else if (name === 'tab') {
-      const tabs = Object.keys(TABS);
+      const { tabs } = this;
       this.show(tabs[(tabs.indexOf(this.tab) + 1) % tabs.length]);
     } else this.view?.key(name);
   }
@@ -244,6 +450,7 @@ export class Panel {
     if (target.close) this.close();
     else if (target.tab) this.show(target.tab);
     else if (target.back) this.view.back();
+    else if (target.plan) this.view.step(target.plan);
     else if (target.row !== undefined) this.view.open(target.row);
     else if (target.viewer) return this.#select(event, target);
     return null;
@@ -289,7 +496,8 @@ export class Panel {
     }
     let at = x + 2;
     const end = x + w - 1;
-    for (const [tab, name] of Object.entries(TABS)) {
+    for (const tab of this.tabs) {
+      const name = TABS[tab];
       const on = tab === this.tab;
       if (at + textWidth(name) > end - 2) break;
       grid.text(at, y, name, on ? `${t.strongAccent};4` : t.dim);
