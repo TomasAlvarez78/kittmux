@@ -28,12 +28,101 @@ function visible(length, index, room) {
   return [Math.max(0, Math.min(index - count + 1, length - count)), count];
 }
 
-/** Draws the workspaces, and the sessions of the active one, in the left `width` columns. */
-export function drawSidebar(grid, { workspaces, active, width, height, theme: t }) {
+const WAITING_ORDER = ['waiting', 'done', 'idle'];
+
+/** Sessions that aren't doing anything, in every workspace: those that need the user first, then the longest wait. */
+export function waitingSessions(workspaces) {
+  return workspaces.flatMap((workspace) => [...workspace.panes.values()].map((pane) => ({ workspace, pane })))
+    .filter(({ pane }) => pane.agent && WAITING_ORDER.includes(pane.status))
+    .sort((a, b) => WAITING_ORDER.indexOf(a.pane.status) - WAITING_ORDER.indexOf(b.pane.status)
+      || a.pane.statusSince - b.pane.statusSince);
+}
+
+/** How long ago, in at most three characters or so. */
+export function ago(since, now = Date.now()) {
+  const minutes = Math.floor((now - since) / 60_000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  return minutes < 48 * 60 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
+}
+
+const REMINDER_ROWS = 7;
+
+/** The main keys in a box. A narrow sidebar gets one column. */
+function drawReminder(grid, t, { y, width, prefix }) {
+  const keys = width >= 28
+    ? [['c', 'new', 'o', 'needs you'], ['v', 'split →', '-', 'split ↓'], ['w', 'spaces', 'z', 'zoom'], ['f', 'files', 'p', 'plan'], ['u', 'usage', '?', 'all keys']]
+    : [['c', 'new session'], ['v -', 'split → ↓'], ['o', 'needs you'], ['fpu', 'side panel'], ['?', 'all keys']];
+  const line = (row, left, right) => grid.text(0, row, `${left}${'─'.repeat(Math.max(0, width - 2))}${right}`, t.border);
+  line(y, '╭', '╮');
+  grid.text(2, y, ` ${prefix}, then `, t.dim, width - 4);
+  keys.forEach(([key, what, key2, what2], i) => {
+    const row = y + 1 + i;
+    grid.set(0, row, '│', t.border);
+    grid.set(width - 1, row, '│', t.border);
+    grid.text(2, row, key, t.accent);
+    const at = key2 ? 5 : 6;
+    grid.text(at, row, what, t.dim, width - at - 1);
+    if (!key2) return;
+    grid.text(14, row, key2, t.accent);
+    grid.text(17, row, what2, t.dim, width - 18);
+  });
+  line(y + REMINDER_ROWS - 1, '╰', '╯');
+  grid.area(0, y, width, REMINDER_ROWS, { type: 'help' });
+}
+
+/** Draws the waiting list in `rows` rows: two per session if they fit, else one, else as many as possible. */
+function drawWaiting(grid, t, { y, rows, width, list, now }) {
+  grid.text(1, y, 'WAITING', t.dim, width - 1);
+  const room = rows - 1;
+  const double = room >= list.length * 2;
+  const count = double || list.length <= room ? list.length : room - 1;
+  list.slice(0, count).forEach(({ workspace, pane }, i) => {
+    const row = y + 1 + i * (double ? 2 : 1);
+    const { icon, style } = STATUS[pane.status];
+    const time = ago(pane.statusSince, now);
+    const timeAt = width - time.length - 1;
+    // The number tells apart two sessions of the same tool in one workspace.
+    const twin = [...workspace.panes.values()].some((p) => p !== pane && p.agent === pane.agent);
+    const place = twin ? `${workspace.name} #${workspace.order.indexOf(pane.id) + 1}` : workspace.name;
+    grid.text(1, row, icon, t[style]);
+    grid.text(3, row, double ? pane.name : `${pane.name} · ${place}`, t.text, timeAt - 4);
+    grid.text(timeAt, row, time, t[style]);
+    if (double) {
+      const at = grid.text(3, row + 1, pane.status, t[style], width - 3);
+      grid.text(at, row + 1, ` · ${place}`, t.dim, Math.max(0, width - at));
+    }
+    grid.area(0, row, width, double ? 2 : 1, { type: 'waiting', workspace, pane });
+  });
+  if (count < list.length) grid.text(3, y + 1 + count, `${list.length - count} more`, t.dim, width - 3);
+}
+
+/**
+ * Draws the workspaces, and the sessions of the active one, in the left `width` columns.
+ * Below them, if there's room, go the sessions in `waiting` and the keys. `reminder` is the
+ * command key's name, or null to leave the keys out.
+ */
+export function drawSidebar(grid, {
+  workspaces, active, width, height, theme: t, waiting = [], reminder = null, now = Date.now(),
+}) {
   const inner = width - 1;
   grid.fill(0, 0, inner, height, t.text);
   for (let y = 0; y < height; y++) grid.set(inner, y, '│', t.border);
   const line = (y, x, text, style, max = inner - x) => (y < height ? grid.text(x, y, text, style, max) : x);
+
+  // The bottom blocks only use what the lists above leave free, with a gap between them.
+  let free = height - (5 + workspaces.length + active.order.length * 2) - 1;
+  let bottom = height;
+  const full = waiting.length ? waiting.length * 2 + 1 : 0;
+  if (reminder && free >= REMINDER_ROWS + full) {
+    bottom -= REMINDER_ROWS;
+    free -= REMINDER_ROWS;
+    drawReminder(grid, t, { y: bottom, width: inner, prefix: reminder });
+  }
+  if (waiting.length && free >= Math.min(3, waiting.length + 1)) {
+    const rows = free >= full ? full : Math.min(free, waiting.length + 1);
+    drawWaiting(grid, t, { y: bottom - rows, rows, width: inner, list: waiting, now });
+  }
 
   // Four rows are headings, buttons and a gap. Sessions get at least half of the rest.
   const wsRoom = Math.max(1, Math.floor((height - 5) / 2));

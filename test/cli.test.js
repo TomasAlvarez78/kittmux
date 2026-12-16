@@ -508,6 +508,42 @@ test('a split goes to the right or below, as chosen after the tool', unix, async
   await s.quits();
 });
 
+test('the waiting list covers every workspace and goes to a session', unix, async () => {
+  const { open } = setup();
+  let s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('askl\r', '\x02', 'N', 'Other', '\r', '\r', '1', '\r');
+  await s.sees(/▎Other/);
+  await s.sees(/WAITING *│[^]*▲ Claude Code +now *│[^]*waiting · Main/);
+  await s.keys('later\r', '\x02', 'v', '5', '\r', '\r');
+  await s.sees(/waiting · Main[^]*✓ Claude Code +now *│[^]*done · Other/);
+  await s.click('waiting · Main');
+  await s.sees(/▎Main/);
+  await s.sees(/1 Claude Code ▲ waiting for you/);
+  // The finished one wasn't in view, so it's still marked.
+  assert.match(s.screen(), /done · Other/);
+  await s.click('done · Other');
+  await s.sees(/▎Other[^]*▎1 {2}○ Claude Code[^]*idle · Other/);
+  // The reminder opens the key list, and both can be switched off.
+  await s.sees(/╭─ Ctrl\+B, then ─+╮│/);
+  await s.click('Ctrl+B, then');
+  await s.sees(/Press Ctrl\+B, then/);
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.click('⚙ Settings');
+  await s.click('Show the key reminder');
+  await s.click('Show the waiting list');
+  await s.keys('\x1b');
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /WAITING|then ─/);
+  await s.quits();
+  s = open();
+  await s.sees(/▎Other/);
+  await sleep(300);
+  assert.doesNotMatch(s.screen(), /WAITING|then ─/);
+  await s.quits();
+});
+
 test('everything clickable works', unix, async () => {
   const { open } = setup();
   const s = open('shell');
@@ -721,7 +757,7 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(9).fill('j'), 'l');
+  await s.keys(...Array(11).fill('j'), 'l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

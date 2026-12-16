@@ -31,6 +31,7 @@ export class Pane extends EventEmitter {
     this.session = null;
     this.since = 0; // When its conversation started, or 0 if it continues an older one.
     this.status = this.agent ? 'unknown' : 'shell';
+    this.statusSince = Date.now(); // When it last stopped, asked or started working.
     this.focused = false;
     this.message = null; // Shown instead of a running program.
     this.scroll = 0;
@@ -55,6 +56,7 @@ export class Pane extends EventEmitter {
     this.message = null;
     this.scroll = 0;
     this.status = this.agent ? 'unknown' : 'shell';
+    this.statusSince = Date.now();
     this.#prompted = false;
     this.#idleSince = null;
     try {
@@ -158,7 +160,7 @@ export class Pane extends EventEmitter {
 
   focus(focused) {
     this.focused = focused;
-    if (focused && this.status === 'done') this.status = 'idle';
+    if (focused && this.status === 'done') this.status = 'idle'; // It stopped when it was done, so keep that time.
   }
 
   #scheduleCheck(delay = CHECK_DELAY) {
@@ -192,6 +194,7 @@ export class Pane extends EventEmitter {
     }
     if (next === this.status) return;
     this.status = next;
+    this.statusSince = Date.now();
     if (next === 'waiting' || next === 'done') this.emit(next);
     this.emit('change');
   }

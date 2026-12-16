@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SettingsDialog } from '../src/dialogs.js';
 import { Grid } from '../src/render.js';
 import { Settings } from '../src/settings.js';
-import { drawSidebar } from '../src/sidebar.js';
+import { ago, drawSidebar, waitingSessions } from '../src/sidebar.js';
 import { createTheme } from '../src/theme.js';
 
 import { Workspace } from '../src/workspace.js';
@@ -28,7 +28,7 @@ test('settings stay readable in a narrow window', () => {
 
 test('the selected setting is visible even in a tiny window', () => {
   for (let h = 3; h < 24; h++) {
-    const rows = draw(60, h, (s, d) => { for (let i = 0; i < 9; i++) d.input(key('j')); });
+    const rows = draw(60, h, (s, d) => { for (let i = 0; i < 11; i++) d.input(key('j')); });
     assert.ok(rows.some((r) => r.includes('❯ Theme')), `${h} rows:\n${rows.join('\n')}`);
   }
 });
@@ -48,4 +48,66 @@ test('the sidebar keeps the active workspace and session in view at any size', (
     assert.match(text, /▎Work 11/, text);
     assert.match(text, /▎9 +\$ Shell/, text);
   }
+});
+
+const minute = 60_000;
+const now = 1_000_000 * minute;
+const session = (ws, agent, status, minutes) => {
+  const order = ws.order.length;
+  const pane = ws.add({ agent, cwd: '/a' }, order ? { id: order, dir: 'col' } : null);
+  Object.assign(pane, { status, statusSince: now - minutes * minute });
+  return pane;
+};
+
+test('waiting sessions are ordered by need, then by time', () => {
+  const a = new Workspace({ id: 1, name: 'A', cwd: '/' });
+  const b = new Workspace({ id: 2, name: 'B', cwd: '/' });
+  session(a, 'claude', 'idle', 500);
+  session(a, 'claude', 'working', 9);
+  session(a, null, 'shell', 900);
+  session(b, 'agy', 'done', 3);
+  session(b, 'copilot', 'waiting', 2);
+  session(b, 'claude', 'waiting', 12);
+  session(b, 'claude', 'unknown', 99);
+  assert.deepEqual(waitingSessions([a, b]).map(({ pane }) => `${pane.status} ${ago(pane.statusSince, now)}`), ['waiting 12m', 'waiting 2m', 'done 3m', 'idle 8h']);
+  assert.deepEqual([0.9, 59, 60, 47 * 60, 72 * 60, -5].map((m) => ago(now - m * minute, now)), ['now', '59m', '1h', '47h', '3d', 'now']);
+});
+
+test('looking at finished work keeps the time it stopped', () => {
+  const pane = session(new Workspace({ id: 1, name: 'A', cwd: '/' }), 'claude', 'done', 10);
+  pane.focus(true);
+  assert.deepEqual([pane.status, ago(pane.statusSince, now)], ['idle', '10m']);
+});
+
+test('the bottom blocks never push out workspaces or sessions', () => {
+  const t = createTheme('terminal').sidebar;
+  const workspaces = [1, 2, 3].map((id) => new Workspace({ id, name: `Work ${id}`, cwd: '/' }));
+  for (const ws of workspaces) for (const [i, status] of ['idle', 'waiting'].entries()) session(ws, 'claude', status, i + 1);
+  const waiting = waitingSessions(workspaces);
+  const sizes = new Set();
+  for (let width = 20; width <= 40; width++) {
+    for (let height = 5; height < 50; height++) {
+      const render = (extra) => {
+        const grid = new Grid(width, height);
+        drawSidebar(grid, { workspaces, active: workspaces[0], width, height, theme: t, now, ...extra });
+        return Array.from({ length: height }, (_, y) => grid.chars.slice(y * width, (y + 1) * width).join(''));
+      };
+      const plain = render({});
+      const rows = render({ waiting, reminder: 'Ctrl+Space' });
+      const used = plain.findLastIndex((r) => r.slice(0, -1).trim()) + 1;
+      assert.deepEqual(rows.slice(0, used), plain.slice(0, used), `${width}x${height}`);
+      for (const r of rows) assert.equal(r.at(-1), '│');
+      const text = rows.join('\n');
+      const reminder = /Ctrl\+Space/.test(text);
+      const listed = text.match(/\d+m *│/g)?.length ?? 0;
+      const more = Number(/(\d+) more/.exec(text)?.[1] ?? 0);
+      if (/WAITING/.test(text)) assert.equal(listed + more, 6, text);
+      if (reminder) assert.equal(listed, 6, text);
+      sizes.add(`${reminder} ${listed}`);
+    }
+  }
+  assert.deepEqual([...sizes].sort(), ['false 0', 'false 1', 'false 2', 'false 3', 'false 4', 'false 6', 'true 6']);
+  const grid = new Grid(30, 45);
+  drawSidebar(grid, { workspaces, active: workspaces[0], width: 30, height: 45, theme: t, now, waiting, reminder: 'Ctrl+B' });
+  if (process.env.SHOW) console.log(Array.from({ length: 45 }, (_, y) => grid.chars.slice(y * 30, (y + 1) * 30).join('')).join('\n'));
 });

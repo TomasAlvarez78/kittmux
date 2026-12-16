@@ -12,7 +12,7 @@ import { Panel } from './panel.js';
 import { Grid, diff, fit } from './render.js';
 import { Selection } from './selection.js';
 import { SETTINGS } from './settings.js';
-import { STATUS, drawSidebar } from './sidebar.js';
+import { STATUS, drawSidebar, waitingSessions } from './sidebar.js';
 import { createTheme } from './theme.js';
 import { stopUsage } from './usage.js';
 import { Workspace } from './workspace.js';
@@ -20,6 +20,7 @@ import { Workspace } from './workspace.js';
 const FRAME = 16;
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
+const TIMES_EVERY = 30_000; // How often the times in the waiting list are brought up to date.
 const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
 const PANEL_KEYS = { f: 'files', p: 'plan', u: 'usage' };
 const DIRECTIONS = {
@@ -38,6 +39,7 @@ export class App {
   #drag = null; // What the mouse button is holding: a divider, a selection or a program.
   #lastClick = { time: 0 };
   #resizeTimer = null;
+  #timesTimer = null;
   #panelWidth = null; // While its edge is being dragged.
   #note = '';
   #noteTimer = null;
@@ -104,10 +106,12 @@ export class App {
       if (open) this.#open(open, cwd);
       else if (!this.#active.panes.size) this.#pick();
       this.#draw();
+      this.#timesTimer = setInterval(() => this.#sidebarWidth && this.settings.get('waitingList') && this.#draw(), TIMES_EVERY);
       await this.#done.promise;
     } finally {
       this.panel.close();
       stopUsage();
+      clearInterval(this.#timesTimer);
       clearTimeout(this.#frameTimer);
       clearTimeout(this.#noteTimer);
       clearTimeout(this.#resizeTimer);
@@ -490,12 +494,13 @@ export class App {
     if (close && this.#dialog === dialog) this.#dialog = null;
   }
 
-  #click({ x, y }, { type, workspace, id, handle }) {
+  #click({ x, y }, { type, workspace, pane, id, handle }) {
     const ws = this.#active;
     this.#mode = 'normal';
     if (type === 'workspace') {
       if (workspace !== ws) this.#activate(workspace);
     } else if (type === 'newWorkspace') this.#newWorkspace();
+    else if (type === 'waiting') this.#goTo(workspace, pane);
     else if (type === 'session') this.#focus(id);
     else if (type === 'newSession') this.#pick();
     else if (type === 'settings') this.#openSettings();
@@ -698,10 +703,16 @@ export class App {
       this.#say('No other session needs you');
       return;
     }
+    this.#goTo(found.ws, found.pane);
+  }
+
+  /** Shows a session, in whichever workspace it is. */
+  #goTo(ws, pane) {
+    if (!this.#workspaces.includes(ws) || ws.panes.get(pane.id) !== pane) return; // It has just closed.
     // Set first: showing the workspace marks its focused session as seen.
-    found.ws.focused = found.pane.id;
-    if (found.ws !== this.#active) this.#activate(found.ws);
-    this.#focus(found.pane.id);
+    ws.focused = pane.id;
+    if (ws !== this.#active) this.#activate(ws);
+    this.#focus(pane.id);
   }
 
   #pick(dir = null) {
@@ -807,6 +818,8 @@ export class App {
         width: this.#sidebarWidth,
         height: rows - 1,
         theme: this.#theme.sidebar,
+        waiting: this.settings.get('waitingList') ? waitingSessions(this.#workspaces) : [],
+        reminder: this.settings.get('keyReminder') ? this.settings.label('prefix') : null,
       });
     }
     const area = this.#panelArea();
