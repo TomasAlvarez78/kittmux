@@ -32,9 +32,19 @@ function addUp(records) {
 // What was already read: file -> { offset, records } for logs, { stamp, records } for databases.
 const logs = new Map();
 const databases = new Map();
+const reading = new Map(); // file -> the last read of a log, which may still be running.
 
-/** Reads what was added to a log since last time. `read(line)` returns [id, time, amount] or null. */
-async function readLog(file, read) {
+/**
+ * Reads what was added to a log since last time. `read(line)` returns [id, time, amount] or null.
+ * Calls for the same log wait for each other, so nothing is read twice or skipped.
+ */
+function readLog(file, read) {
+  const result = (reading.get(file) ?? Promise.resolve()).catch(() => {}).then(() => readNew(file, read));
+  reading.set(file, result);
+  return result;
+}
+
+async function readNew(file, read) {
   const { size } = await fs.promises.stat(file);
   let seen = logs.get(file);
   if (!seen || size < seen.offset) logs.set(file, seen = { offset: 0, records: new Map() });
@@ -127,8 +137,6 @@ export function protobuf(data) {
   return out;
 }
 
-const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
-
 /**
  * Antigravity keeps each conversation in a database. Its replies' details (undocumented, found by
  * comparing with the totals it reports) have the start time in field 1, and tokens in field 9:
@@ -149,8 +157,9 @@ export async function antigravityDaily() {
     let seen = databases.get(file);
     try {
       const { mtimeMs, size } = fs.statSync(file);
-      const unsaved = sizeOf(`${file}-wal`);
-      const stamp = `${mtimeMs} ${size} ${unsaved}`;
+      const wal = fs.statSync(`${file}-wal`, { throwIfNoEntry: false });
+      const unsaved = wal?.size ?? 0;
+      const stamp = [mtimeMs, size, wal?.mtimeMs, unsaved].join(' ');
       if (seen?.stamp !== stamp) {
         const url = pathToFileURL(file);
         // Without newer data waiting beside it, opening it as unchangeable leaves no files behind.

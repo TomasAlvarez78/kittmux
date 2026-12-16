@@ -47,7 +47,11 @@ test('Copilot credits per day', async () => {
   fs.mkdirSync(folder, { recursive: true });
   const record = (id, nano) => `${JSON.stringify({ type: 'session.usage_record', id, timestamp: at(2026, 11, 2, 8).toISOString(), data: { usage: { copilotUsage: { totalNanoAiu: nano } } } })}\n`;
   fs.writeFileSync(path.join(folder, 'events.jsonl'), record('a', 5e8) + record('a', 5e8) + record('b', 1e9) + '{"type":"session.usage_record"}\n');
-  assert.deepEqual(await copilotDaily(), { '2026-12-02': 1.5 });
+  // The limits and the graph ask at the same time.
+  const both = { '2026-12-02': 1.5 };
+  assert.deepEqual(await Promise.all([copilotDaily(), copilotDaily()]), [both, both]);
+  fs.appendFileSync(path.join(folder, 'events.jsonl'), record('c', 2e9) + record('d', 1e9).repeat(9));
+  assert.deepEqual(await copilotDaily(), { '2026-12-02': 4.5 });
 });
 
 const varint = (n) => {
@@ -79,6 +83,17 @@ test('Antigravity tokens, and a format that changes', async () => {
   add(5, 15, bytes(1, number(1, 1.8e9))); // Not finished.
   // Read while it's open and has newer data beside it, then again once closed.
   const expected = { '2026-12-02': 230, '2026-12-03': 300_001 };
+  assert.deepEqual(await antigravityDaily(), expected);
+  // After a checkpoint, the file beside it is written over without changing its size.
+  db.exec('PRAGMA wal_checkpoint(PASSIVE)');
+  add(6, 14, Buffer.alloc(9));
+  assert.deepEqual(await antigravityDaily(), expected);
+  const size = () => fs.statSync(path.join(folder, 'a.db-wal')).size;
+  const was = size();
+  await new Promise((r) => setTimeout(r, 20));
+  add(7, 15, details(at(2026, 11, 4, 12), 4, 0));
+  assert.equal(size(), was);
+  expected['2026-12-04'] = 4;
   assert.deepEqual(await antigravityDaily(), expected);
   db.close();
   const before = fs.readdirSync(folder);
