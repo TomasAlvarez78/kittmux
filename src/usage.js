@@ -91,7 +91,8 @@ export function parseAntigravity(output) {
     rows: buckets.filter((b) => Number.isFinite(b.remaining_fraction)).map((b) => ({
       label: { '5h': '5 hours', weekly: 'Week' }[b.window] ?? b.name,
       used: Math.min(1, Math.max(0, 1 - b.remaining_fraction)),
-      resets: b.reset_time ? when(b.reset_time) : '',
+      // An untouched limit comes with a reset time that means nothing.
+      resets: b.reset_time && b.remaining_fraction < 1 ? when(b.reset_time) : '',
     })).sort((a, b) => (a.label === '5 hours' ? -1 : b.label === '5 hours' ? 1 : 0)),
   })).filter((g) => g.rows.length);
   if (!groups.length) throw new Error('unknown format');

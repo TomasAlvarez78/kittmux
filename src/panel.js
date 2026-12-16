@@ -336,11 +336,12 @@ class Usage {
             add(start, [text, t.text]);
             continue;
           }
-          const size = Math.max(4, Math.min(30, w - labels - 5));
+          const size = Math.max(4, Math.min(30, w - labels - 10));
           const full = used > 0 ? Math.max(1, Math.round(used * size)) : 0;
           const style = used >= 0.9 ? t.waiting : used >= 0.7 ? t.working : t.done;
-          add(start, ['█'.repeat(full), style], ['░'.repeat(size - full), t.dim], [`${Math.round(used * 100)}%`.padStart(5), t.text]);
-          if (resets) add([' '.repeat(labels), t.dim], [`resets ${resets}`, t.dim]);
+          add(start, ['█'.repeat(full), style], ['░'.repeat(size - full), t.dim], [`${Math.round(used * 100)}% used`.padStart(10), t.text]);
+          const note = resets ? `resets ${resets}` : used === 0 ? 'full quota available' : '';
+          if (note) add([' '.repeat(labels), t.dim], [note, t.dim]);
         }
       }
       if (problem) add([`${problem}${groups.length ? '; these are older figures' : ''}`, t.error]);
@@ -348,7 +349,7 @@ class Usage {
       add();
     }
     if (!this.tools.length) add(['No AI tools found', t.dim]);
-    else if (this.read) add([`Read at ${new Date(this.read).toLocaleTimeString([], { timeStyle: 'short' })}. Bars show what's used.`, t.dim]);
+    else if (this.read) add([`Read at ${new Date(this.read).toLocaleTimeString([], { timeStyle: 'short' })}`, t.dim]);
     this.scroll = Math.max(0, Math.min(this.scroll, lines.length - h));
     lines.slice(this.scroll, this.scroll + h).forEach((parts, i) => {
       let at = x;

@@ -705,17 +705,28 @@ export class App {
   }
 
   #pick(dir = null) {
-    if (dir && !layout.canSplit(this.#place().panes.get(this.#active.focused), dir)) {
-      this.#say('This pane is too small to split that way');
-      return;
+    const { panes } = this.#place();
+    const { focused, pane } = this.#active;
+    let places = null;
+    if (pane) {
+      places = { row: layout.canSplit(panes.get(focused), 'row'), col: layout.canSplit(panes.get(focused), 'col') };
+      if (!places.row && !places.col) {
+        if (dir) {
+          this.#say('This pane is too small to split');
+          return;
+        }
+        places = null; // Another pane may have room.
+      }
     }
     this.#dialog = new Picker({
       choices: [
         ...agents.map((a) => ({ id: a.id, name: a.name, installed: findExecutable(a.command) !== null })),
         { id: 'shell', name: 'Shell', installed: true },
       ],
-      cwd: this.#active.pane?.cwd ?? this.#active.cwd,
-      onDone: (agent, cwd) => this.#open(agent, cwd, dir),
+      cwd: pane?.cwd ?? this.#active.cwd,
+      places,
+      dir: dir ?? layout.bestSplit(panes, focused)?.dir,
+      onDone: (agent, cwd, where) => this.#open(agent, cwd, where),
     });
   }
 

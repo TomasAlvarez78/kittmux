@@ -159,11 +159,19 @@ export class FolderField {
   }
 }
 
-/** Asks for a tool, then a folder. `choices` is [{ id, name, installed }]. */
+const PLACES = [['row', 'Right', 'side by side'], ['col', 'Below', 'one above the other']];
+
+/**
+ * Asks for a tool, where to put it, then a folder. `choices` is [{ id, name, installed }].
+ * `places` is { row, col }, which say if there's room beside and below, or null not to ask.
+ * `dir` is the one to start on.
+ */
 export class Picker {
-  constructor({ choices, cwd, onDone }) {
+  constructor({ choices, cwd, places = null, dir = 'row', onDone }) {
     this.choices = choices;
     this.field = new FolderField(cwd);
+    this.places = places;
+    this.dir = places && !places[dir] ? PLACES.find(([d]) => places[d])[0] : dir;
     this.onDone = onDone;
     this.index = Math.max(0, choices.findIndex((c) => c.installed));
     this.step = 'tool';
@@ -176,11 +184,12 @@ export class Picker {
     const key = token.type === 'key' ? keyName(token.raw) : '';
     if (key === 'ctrl+c') return true;
     if (this.step === 'tool') return this.#toolKey(key);
-    if (key === 'esc') this.step = 'tool';
+    if (this.step === 'place') this.#placeKey(key);
+    else if (key === 'esc') this.step = this.places ? 'place' : 'tool';
     else if (key === 'enter') {
       const { folder } = this.field;
       if (isFolder(folder)) {
-        this.onDone(this.choices[this.index].id, folder);
+        this.onDone(this.choices[this.index].id, folder, this.places ? this.dir : null);
         return true;
       }
       this.error = 'That folder doesn\'t exist';
@@ -194,8 +203,31 @@ export class Picker {
       this.field.click(value);
       return false;
     }
+    if (this.step === 'place') {
+      this.#choosePlace(value);
+      return false;
+    }
     this.index = value;
     return this.#toolKey('enter');
+  }
+
+  #placeKey(key) {
+    const at = PLACES.findIndex(([dir]) => dir === this.dir);
+    if (key === 'esc') this.step = 'tool';
+    else if (['up', 'down', 'k', 'j'].includes(key)) {
+      const [other] = PLACES[1 - at];
+      if (this.places[other]) this.dir = other;
+    } else if (key === 'enter') this.#choosePlace(this.dir);
+    else if (key === '1' || key === '2') this.#choosePlace(PLACES[key - 1][0]);
+  }
+
+  #choosePlace(dir) {
+    if (!this.places[dir]) {
+      this.error = 'This pane is too small for that';
+      return;
+    }
+    this.dir = dir;
+    this.step = 'folder';
   }
 
   #toolKey(key) {
@@ -206,7 +238,7 @@ export class Picker {
     const number = Number(key);
     if (number >= 1 && number <= n) this.index = number - 1;
     if (key === 'enter' || (number >= 1 && number <= n)) {
-      if (this.choices[this.index].installed) this.step = 'folder';
+      if (this.choices[this.index].installed) this.step = this.places ? 'place' : 'folder';
       else this.error = `${this.choices[this.index].name} isn't installed or isn't on PATH`;
     }
     return false;
@@ -223,7 +255,21 @@ export class Picker {
       grid.text(x, y + this.choices.length + 2, this.error || 'Enter to choose · Esc to cancel', this.error ? t.error : t.dim, w);
       return;
     }
-    const inner = box(grid, t, `${this.choices[this.index].name}: which folder?`, 70, BROWSER_HEIGHT);
+    const { name } = this.choices[this.index];
+    if (this.step === 'place') {
+      const { x, y, w } = box(grid, t, `${name}: where?`, 46, PLACES.length + 5);
+      PLACES.forEach(([dir, label, what], i) => {
+        const on = dir === this.dir;
+        const room = this.places[dir];
+        const row = y + 1 + i;
+        grid.area(x, row, w, 1, { type: 'dialog', value: dir });
+        const at = grid.text(x, row, `${on ? '❯' : ' '} ${i + 1} ${label}   `, on ? t.strongAccent : room ? t.text : t.dim, w);
+        grid.text(at, row, room ? what : 'no room', t.dim, Math.max(0, x + w - at));
+      });
+      grid.text(x, y + PLACES.length + 2, this.error || 'Enter to choose · Esc to go back', this.error ? t.error : t.dim, w);
+      return;
+    }
+    const inner = box(grid, t, `${name}: which folder?`, 70, BROWSER_HEIGHT);
     this.field.draw(grid, t, inner, this.error);
   }
 }
@@ -348,7 +394,7 @@ export class Confirm {
 
 const KEYS = [
   ['c', 'new session'],
-  ['v  -', 'new session to the right, or below'],
+  ['v  -', 'split: new session to the right, or below'],
   ['h j k l, arrows', 'move between panes'],
   ['1 to 9', 'go to a session'],
   ['o', 'go to the next session that needs you'],

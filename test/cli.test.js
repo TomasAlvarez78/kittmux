@@ -106,7 +106,7 @@ test('split, type, resize, zoom, quit and restore', unix, async () => {
   await s.sees(/left-42/);
   await s.keys('\x02', 'v');
   await s.sees(/New session/);
-  await s.keys('5', '\r');
+  await s.keys('5', '\r', '\r');
   await s.sees(/2 Shell.*\n/);
   await s.keys('stty size\r');
   await s.sees(/28 47/);
@@ -143,7 +143,7 @@ test('agent status, resume, and falling back to a new conversation', unix, async
   await s.keys('n', 'ask\r');
   await s.sees(/▲ waiting for you/);
   const id = s.saved().workspaces[0].panes[0].conversation;
-  await s.keys('\x02', 'v', '5', '\r');
+  await s.keys('\x02', 'v', '5', '\r', '\r');
   await s.sees(/2 Shell/);
   // Finishing while another pane is focused shows as done.
   await s.keys('\x02', 'h', 'later\r', '\x02', 'l');
@@ -279,7 +279,7 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   fs.mkdirSync(path.join(dir, 'proj', 'website'));
   const s = open('shell');
   await s.sees(/1 Shell/);
-  await s.keys('\x02', 'c', '5');
+  await s.keys('\x02', 'c', '5', '\r');
   await s.sees(/which folder/);
   await s.sees(/Opens in \S*\/proj *│/);
   await s.click('client a/');
@@ -290,7 +290,7 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   await s.keys('\r');
   await s.sees(/2 Shell/);
   assert.equal(s.saved().workspaces[0].panes[1].cwd, path.join(dir, 'proj', 'client a', 'café'));
-  await s.keys('\x02', 'c', '5', '\x1b[D', '\x1b[D', 'web');
+  await s.keys('\x02', 'c', '5', '\r', '\x1b[D', '\x1b[D', 'web');
   await s.sees(/ website\//);
   await s.sees(/No folder at \S*\/web *│/);
   await s.keys('\r');
@@ -403,7 +403,7 @@ test('the plan panel follows the session and its changes', unix, async () => {
   // Another session doesn't show this one's plan.
   await s.keys('\x1b');
   await sleep(100);
-  await s.keys('\x02', '-', '5', '\r');
+  await s.keys('\x02', '-', '5', '\r', '\r');
   await s.sees(/This isn't an AI session/);
   await s.click('1  ');
   await s.sees(/Better step/);
@@ -417,18 +417,18 @@ test('the usage panel reads each tool, and copes when one fails', unix, async ()
   const s = open('shell');
   await s.sees(/1 Shell/);
   await s.keys('\x02', 'u');
-  await s.sees(/Claude Code *\n[^]*5 hours +█+░+ +34%[^]*resets Dec 15 at 9:40pm/);
-  await s.sees(/Week +█+░+ +95%[^]*24 hours +395 requests/);
+  await s.sees(/Claude Code *\n[^]*5 hours +█+░+ +34% used[^]*resets Dec 15 at 9:40pm/);
+  await s.sees(/Week +█+░+ +95% used[^]*24 hours +395 requests/);
   await s.sees(/Antigravity[^]*Couldn't read usage/);
   const runs = () => fs.readFileSync(path.join(dir, 'agy-runs'), 'utf8').length;
   const before = runs();
   fs.writeFileSync(path.join(dir, 'agy-usage'), JSON.stringify({
     command: { data: { groups: [{ name: 'Gemini Models', buckets: [
-      { window: 'weekly', remaining_fraction: 0.86, reset_time: '2026-12-19T21:55:53Z' }, { window: '5h', remaining_fraction: 0.9 },
+      { window: 'weekly', remaining_fraction: 0.86, reset_time: '2026-12-19T21:55:53Z' }, { window: '5h', remaining_fraction: 1, reset_time: '2026-12-16T01:58:12Z' },
     ] }] } },
   }));
   await s.keys('r');
-  await s.sees(/Antigravity · Gemini Models[^]*5 hours +█+░+ +10%[^]*Week +█+░+ +14%/);
+  await s.sees(/Antigravity · Gemini Models[^]*5 hours +░+ +0% used *\n[^]*full quota available[^]*Week +█+░+ +14% used/);
   assert.equal(runs(), before * 2);
   await s.keys('\x02', 'u', '\x02', 'u'); // Reopening straight away shows what's known.
   await s.sees(/Gemini Models/);
@@ -472,6 +472,42 @@ test('the usage panel reads each tool, and copes when one fails', unix, async ()
   await narrow.quits();
 });
 
+test('a split goes to the right or below, as chosen after the tool', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  const tree = () => s.saved().workspaces[0].layout;
+  // v starts on Right, but Below can still be chosen.
+  await s.keys('\x02', 'v', '5');
+  await s.sees(/Shell: where\?[^]*❯ 1 Right[^]*2 Below/);
+  await s.keys('\x1b');
+  await s.sees(/New session ─/);
+  await s.keys('5', 'j');
+  await s.sees(/❯ 2 Below/);
+  await s.keys('\r');
+  await s.sees(/which folder/);
+  await s.keys('\x1b');
+  await s.sees(/❯ 2 Below/);
+  await s.keys('\r', '\r');
+  await s.sees(/2 Shell/);
+  assert.equal(tree().dir, 'col');
+  // - starts on Below.
+  await s.keys('\x02', '-', '5');
+  await s.sees(/❯ 2 Below/);
+  await s.keys('\r', '\r');
+  await s.sees(/3 Shell/);
+  assert.deepEqual([tree().b.dir, tree().b.a.id, tree().b.b.id], ['col', 2, 3]);
+  // This one is now too low to split again, and c starts on what fits.
+  await s.keys('\x02', 'c', '5');
+  await s.sees(/❯ 1 Right[^]*2 Below +no room/);
+  await s.keys('j', '2');
+  await s.sees(/❯ 1 Right[^]*too small for that/);
+  await s.keys('1', '\r');
+  await s.sees(/4 Shell/);
+  assert.equal(tree().b.b.dir, 'row');
+  await s.quits();
+});
+
 test('everything clickable works', unix, async () => {
   const { open } = setup();
   const s = open('shell');
@@ -479,6 +515,8 @@ test('everything clickable works', unix, async () => {
   await s.click('+ New session');
   await s.sees(/New session ─/);
   await s.click('5 Shell');
+  await s.sees(/Shell: where\?/);
+  await s.click('Right');
   await s.sees(/which folder/);
   await s.keys('\r');
   await s.sees(/2 Shell/);
@@ -544,7 +582,7 @@ test('drag to resize, wheel to scroll, select to copy', unix, async () => {
   await s.keys('\r');
   await s.sees(/row 60 end/);
 
-  await s.keys('\x02', 'v', '5', '\r');
+  await s.keys('\x02', 'v', '5', '\r', '\r');
   await s.sees(/2 Shell/);
   const divider = s.screen().split('\n')[5].lastIndexOf('│') + 1;
   await s.drag([divider, 6], [divider + 15, 6]);
@@ -594,7 +632,7 @@ test('drags end cleanly when something else happens', unix, async () => {
   await s.mouse(0, [40, 3], true);
   assert.equal(s.clipboard, undefined);
   // A divider dragged away and back ends where it started.
-  await s.keys('\x02', 'v', '5', '\r');
+  await s.keys('\x02', 'v', '5', '\r', '\r');
   await s.sees(/2 Shell/);
   const column = () => s.screen().split('\n')[10].lastIndexOf('│') + 1;
   const at = column();
@@ -641,7 +679,7 @@ test('jumping to a waiting session keeps the done mark of the others', unix, asy
   const { open } = setup();
   const s = open('claude');
   await s.sees(/args: --session-id/);
-  await s.keys('\x02', 'v', '1', '\r');
+  await s.keys('\x02', 'v', '1', '\r', '\r');
   await s.sees(/2 Claude Code/);
   await s.keys('askl\r', '\x02', 'h', 'later\r', '\x02', 'N', 'Two', '\r', '\r', '\x1b');
   await s.sees(/▎Two/);
