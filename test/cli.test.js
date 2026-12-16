@@ -560,6 +560,29 @@ test('keys reported the new way work everywhere, and it is switched off on leavi
   assert.deepEqual(modes, ['>alternate', '<alternate']); // Each screen has its own setting.
 });
 
+test('editing keys work in shells and text boxes, and full-screen programs get them as they are', unix, async () => {
+  const { dir, open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  // Option+Left, Option+Backspace, Cmd+Left, Cmd+Right and Cmd+Backspace.
+  await s.keys(...'one two', '\x1b[1;3D', ...'echo-', '\x1b[127;3u', '\x1b[127;3u', '\x1b[1;9D', ...'echo start-', '\x1b[1;9C', ...'-end', '\r');
+  await s.sees(/^.*start-.*two-end *$/m);
+  await s.keys(...'nonsense', '\x1b[127;9u', ...'echo clean-$((1+1))', '\r');
+  await s.sees(/^.*│clean-2 *$/m);
+  const file = path.join(dir, 'raw.mjs');
+  fs.writeFileSync(file, `process.stdin.setRawMode(true); process.stdout.write('\\x1b[?1049h\\x1b[Hready');
+    process.stdin.on('data', (d) => { process.stdout.write(JSON.stringify(String(d)) + ' '); if (String(d) === 'q') process.exit(); });`);
+  await s.keys(...`"${process.execPath}" ${file}`, '\r');
+  await s.sees(/ready/);
+  await s.keys('\x1b[1;3D', '\x1b[1;2C', '\x1b[127;5u', '\x1b[127;9u');
+  await s.sees(/"\\u001b\[1;3D" "\\u001b\[1;2C" "\\b"/);
+  await s.keys('q');
+  await s.keys('\x02', 'N', ...'my name', '\x1b[1;3D', ...'good ', '\x1b[1;9D', ...'A ', '\x1b[1;9C', ...'!');
+  await s.sees(/A my good name!/);
+  await s.keys('\x1b');
+  await s.quits();
+});
+
 test('the usage panel reads each tool, and copes when one fails', unix, async () => {
   const { dir, open } = setup();
   const result = 'You are using your subscription\n\nCurrent session: 34% used · 3h of 5h · resets Dec 15 at 9:40pm (America/Cordoba)\nCurrent week (all models): 95% used · day 6 of 7 · resets Dec 17 at 3pm (America/Cordoba)\n\nLast 24h · 395 requests · 7 sessions';

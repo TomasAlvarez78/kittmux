@@ -7,6 +7,7 @@ import { keyName } from './input.js';
 import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
 import { ago } from './sidebar.js';
+import { Line, editAction } from './editing.js';
 import { cleanName } from './state.js';
 import { locateTool, toolAt } from './tools.js';
 
@@ -33,28 +34,24 @@ function box(grid, t, title, width, height) {
 }
 
 /** One line of editable text. */
-class TextField {
-  constructor(value) {
-    this.value = value;
-  }
-
+class TextField extends Line {
   input(token) {
     if (token.type === 'paste') this.#type(token.text.split(/[\r\n]/)[0]);
     if (token.type !== 'key') return;
-    const key = keyName(token.raw);
-    if (key === 'backspace') this.value = [...this.value].slice(0, -1).join('');
-    else if (key === 'ctrl+u') this.value = '';
+    const action = editAction(token);
+    if (action) this.act(action);
     else this.#type(token.raw);
   }
 
   #type(text) {
-    if (!/\p{Cc}/u.test(text)) this.value += text; // Ignores arrows and other control keys.
+    if (!/\p{Cc}/u.test(text)) this.insert(text); // Ignores other control keys.
   }
 
   draw(grid, t, x, y, w) {
-    const shown = fit(this.value, w - 3, true);
-    grid.text(x, y, `❯ ${shown}`, t.text, w);
-    grid.cursor = { x: x + 2 + textWidth(shown), y };
+    const before = fit(this.value.slice(0, this.at), w - 3, true);
+    const at = grid.text(x, y, `❯ ${before}`, t.text, w);
+    grid.text(at, y, this.value.slice(this.at), t.text, Math.max(0, x + w - at));
+    grid.cursor = { x: x + 2 + textWidth(before), y };
   }
 }
 

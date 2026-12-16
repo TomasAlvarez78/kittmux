@@ -175,3 +175,49 @@ test('the cursor and clicks land on the right letter at any size', () => {
   note.click(1, 3);
   assert.match(note.lines[1], /^- \[x\] a long/);
 });
+
+test('moving, deleting and selecting by word, line and text', () => {
+  const at = (note) => [note.row, note.at];
+  const run = (text, ...raws) => {
+    const c = make(text);
+    c.draw(60);
+    c.keys('\x1b[1;5F', ...raws); // From the end.
+    return c.note;
+  };
+  for (const mod of [3, 5]) {
+    assert.deepEqual(at(run('one, two-three', `\x1b[1;${mod}D`)), [0, 9]);
+    assert.deepEqual(at(run('one, two', `\x1b[1;${mod}D`, `\x1b[1;${mod}D`, `\x1b[1;${mod}C`)), [0, 3]);
+    assert.equal(run('one, two', `\x1b[1;${mod}D`, `\x1b[1;${mod}D`, `\x1b[3;${mod}~`).text, ', two');
+  }
+  assert.equal(run('one two', '\x1b\x7f').text, 'one ');
+  assert.equal(run('uno dos árbol 漢字', '\x1b\x7f', '\x1b\x7f').text, 'uno dos ');
+  assert.deepEqual(at(run('a\nb', '\x1b[1;3D', '\x1b[1;3D')), [0, 1]); // On to the line before.
+  assert.deepEqual(at(run('a\nbcd', '\x1b[1;9D')), [1, 0]);
+  assert.equal(run('a\nbcd', '\x15').text, 'a\n');
+  for (const top of ['\x1b[1;9A', '\x1b[1;5A', '\x1b[1;5H']) assert.deepEqual(at(run('a\nb\nc', top)), [0, 0]);
+
+  // Selecting.
+  const note = run('one\ntwo three', '\x1b[1;4D'); // Shift+Option+Left.
+  assert.equal(note.selectedText, 'three');
+  assert.equal(run('one\ntwo', '\x1b[1;2A').selectedText, '\ntwo');
+  assert.equal(run('one\ntwo', '\x1b[1;2A', 'X').text, 'oneX');
+  assert.equal(run('one\ntwo', '\x1b[1;6H', '\x7f').text, '');
+  assert.equal(run('one\ntwo', '\x1b[1;6H', '\x7f', '\x1a').text, 'one\ntwo');
+  assert.equal(run('one\ntwo', '\x1b[1;2D', '\x1b[1;2D', '\x1b[D', 'X').text, 'one\ntXwo');
+  assert.equal(run('one\ntwo', '\x1b[1;2D', '\x1b[1;2D', '\x1b[C').selectedText, '');
+  assert.equal(run('a👍🏽b', '\x1b[1;2D', '\x1b[1;2D', '\x18').text.startsWith('a'), true);
+  const all = run('one\ntwo');
+  all.input({ type: 'key', raw: '', edit: { do: 'all' } });
+  assert.equal(all.selectedText, 'one\ntwo');
+  all.input({ type: 'paste', text: 'new' });
+  assert.equal(all.text, 'new');
+  assert.equal(run('- [ ] a', '\x1b[1;4D', '\r').text, '- [ ] \n');
+
+  // Drawn at any size.
+  for (let w = 1; w < 30; w++) {
+    const c = make('\tuno dos 漢字 tres\n\ncuatro');
+    c.draw(w);
+    c.keys('\x1b[1;5F', '\x1b[1;6H');
+    for (const row of c.draw(w).rows) assert.ok(textWidth(row) <= w);
+  }
+});

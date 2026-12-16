@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { characters, editAction, step, wordStep } from './editing.js';
 import { readText, stampOf } from './files.js';
 import { fit, textWidth } from './render.js';
 
@@ -36,6 +37,7 @@ export class Note {
     this.onChange = onChange;
     this.row = 0;
     this.at = 0;
+    this.anchor = null; // Where the selection started, as { row, at }. It ends at the cursor.
     this.scroll = 0;
     this.dirty = false;
     this.conflict = false;
@@ -77,6 +79,7 @@ export class Note {
     }
     if (text.includes('\r\n')) this.eol = '\r\n';
     this.lines = text.split(/\r?\n/);
+    this.anchor = null;
     this.#place(this.row, this.at);
   }
 
@@ -149,14 +152,54 @@ export class Note {
       return;
     }
     this.#follow = true;
+    const action = editAction(token);
     if (token.type === 'paste') this.#insert(raw.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, ''), 'paste');
-    else if (MOVES[raw]) this.#move(MOVES[raw]);
-    else if (raw === '\x1a') this.#restore(this.#undo, this.#redo);
-    else if (raw === '\x19') this.#restore(this.#redo, this.#undo);
-    else if (raw === '\x7f' || raw === '\b') this.#erase(-1);
-    else if (raw === '\x1b[3~') this.#erase(1);
+    else if (action) this.#act(action);
     else if (raw === '\r' || raw === '\n') this.#newLine();
     else if (!/\p{Cc}/u.test(raw)) this.#insert(raw, 'type');
+  }
+
+  #act({ do: what, by, dir, select }) {
+    if (what === 'move') this.#move(by, dir, select);
+    else if (what === 'erase') this.#erase(by, dir);
+    else if (what === 'undo') this.#restore(this.#undo, this.#redo);
+    else if (what === 'redo') this.#restore(this.#redo, this.#undo);
+    else if (what === 'all') {
+      this.anchor = { row: 0, at: 0 };
+      this.#place(Infinity, Infinity);
+    } else if (what === 'cut' && this.selectedText) {
+      this.#edit('cut');
+      this.#removeSelected();
+    }
+  }
+
+  /** The selection as [start, end], or null. */
+  get #selected() {
+    const { anchor, row, at } = this;
+    if (!anchor || (anchor.row === row && anchor.at === at)) return null;
+    const cursor = { row, at };
+    return anchor.row < row || (anchor.row === row && anchor.at < at) ? [anchor, cursor] : [cursor, anchor];
+  }
+
+  get selectedText() {
+    const range = this.#selected;
+    if (!range) return '';
+    const [from, to] = range;
+    const lines = this.lines.slice(from.row, to.row + 1);
+    lines[lines.length - 1] = lines.at(-1).slice(0, to.at);
+    lines[0] = lines[0].slice(from.at);
+    return lines.join('\n');
+  }
+
+  #removeSelected() {
+    const range = this.#selected;
+    this.anchor = null;
+    if (!range) return false;
+    const [from, to] = range;
+    this.lines.splice(from.row, to.row - from.row + 1, this.lines[from.row].slice(0, from.at) + this.lines[to.row].slice(to.at));
+    this.row = from.row;
+    this.at = from.at;
+    return true;
   }
 
   #snapshot() {
@@ -166,7 +209,7 @@ export class Note {
   /** Remembers the text before a change. Quick changes of the same kind are undone together. */
   #edit(kind) {
     const now = Date.now();
-    if (kind !== this.#lastEdit.kind || now - this.#lastEdit.time > 1000 || kind === 'paste') {
+    if (kind !== this.#lastEdit.kind || now - this.#lastEdit.time > 1000 || kind === 'paste' || this.#selected) {
       this.#undo.push(this.#snapshot());
       if (this.#undo.length > UNDO_STEPS) this.#undo.shift();
     }
@@ -185,10 +228,10 @@ export class Note {
   }
 
   #restore(from, to) {
-    const step = from.pop();
-    if (!step) return;
+    const before = from.pop();
+    if (!before) return;
     to.push(this.#snapshot());
-    Object.assign(this, step);
+    Object.assign(this, before, { anchor: null });
     this.#lastEdit = { kind: '', time: 0 };
     this.#changed();
   }
@@ -196,6 +239,7 @@ export class Note {
   #insert(text, kind) {
     if (!text) return;
     this.#edit(kind);
+    this.#removeSelected();
     const line = this.lines[this.row];
     const added = (line.slice(0, this.at) + text).split('\n');
     const rest = line.slice(this.at);
@@ -210,31 +254,39 @@ export class Note {
   #newLine() {
     const line = this.lines[this.row];
     const item = /^(\s*[-*] )(\[[ xX]\] )?/.exec(line);
-    if (item && line.trim() === item[0].trim() && this.at === line.length) {
+    if (!this.#selected && item && line.trim() === item[0].trim() && this.at === line.length) {
       this.#edit('line');
       this.lines[this.row] = '';
       this.at = 0;
       return;
     }
-    const start = item && this.at >= item[0].length ? item[1] + (item[2] ? '[ ] ' : '') : '';
+    const start = !this.#selected && item && this.at >= item[0].length ? item[1] + (item[2] ? '[ ] ' : '') : '';
     this.#insert(`\n${start}`, 'line');
   }
 
-  #erase(by) {
-    const line = this.lines[this.row];
-    if (by < 0 ? this.at === 0 && this.row === 0 : this.at === line.length && this.row === this.lines.length - 1) return;
-    this.#edit(`erase${by}`);
-    if (by < 0 && this.at === 0) {
-      this.row--;
-      this.at = this.lines[this.row].length;
-      this.lines[this.row] += line;
-      this.lines.splice(this.row + 1, 1);
-    } else if (by > 0 && this.at === line.length) this.lines.splice(this.row, 2, line + this.lines[this.row + 1]);
-    else {
-      const [from, to] = [this.at, step(line, this.at, by)].sort((a, b) => a - b);
-      this.lines[this.row] = line.slice(0, from) + line.slice(to);
-      this.at = from;
+  #erase(by, dir) {
+    if (this.#selected) {
+      this.#edit('cut');
+      this.#removeSelected();
+      return;
     }
+    this.anchor = null;
+    const { row, at } = this;
+    const line = this.lines[row];
+    const edge = dir < 0 ? at === 0 : at === line.length;
+    if (edge && (dir < 0 ? row === 0 : row === this.lines.length - 1)) return;
+    this.#edit(`erase ${by} ${dir}`);
+    if (edge) {
+      // Joins the line with the one before or after.
+      const first = dir < 0 ? row - 1 : row;
+      this.row = first;
+      this.at = this.lines[first].length;
+      this.lines.splice(first, 2, this.lines[first] + this.lines[first + 1]);
+      return;
+    }
+    const [from, to] = [at, reach(line, at, by, dir)].sort((a, b) => a - b);
+    this.lines[row] = line.slice(0, from) + line.slice(to);
+    this.at = from;
   }
 
   #place(row, at) {
@@ -245,30 +297,36 @@ export class Note {
     if (this.at < line.length) this.at = step(line, step(line, this.at, 1), -1);
   }
 
-  #move(how) {
+  #move(by, dir, select) {
     this.#lastEdit = { kind: '', time: 0 };
+    const range = this.#selected;
+    if (select) this.anchor ??= { row: this.row, at: this.at };
+    else this.anchor = null;
+    if (!select && range && by === 'char') {
+      // The arrow goes to that side of what was selected.
+      const { row, at } = range[dir < 0 ? 0 : 1];
+      this.#place(row, at);
+      return;
+    }
     const line = this.lines[this.row];
-    if (how === 'left') {
-      if (this.at) this.at = step(line, this.at, -1);
-      else if (this.row) this.#place(this.row - 1, Infinity);
-    } else if (how === 'right') {
-      if (this.at < line.length) this.at = step(line, this.at, 1);
-      else if (this.row < this.lines.length - 1) this.#place(this.row + 1, 0);
-    } else if (how === 'home') this.at = 0;
-    else if (how === 'end') this.at = line.length;
-    else {
+    if (by === 'text') this.#place(dir * Infinity, dir * Infinity);
+    else if (by === 'row' || by === 'page') {
       const rows = this.#wrap(this.#width);
       const i = this.#cursorRow(rows);
       const column = textWidth(line.slice(rows[i].start, this.at));
-      const to = rows[Math.max(0, Math.min(rows.length - 1, i + how))];
+      const to = rows[Math.max(0, Math.min(rows.length - 1, i + dir * (by === 'page' ? 10 : 1)))];
       if (to !== rows[i]) this.#place(to.line, columnAt(this.lines[to.line], to, column));
-    }
+    } else if (by !== 'line' && this.at === (dir < 0 ? 0 : line.length)) {
+      const row = this.row + dir;
+      if (row >= 0 && row < this.lines.length) this.#place(row, dir < 0 ? Infinity : 0);
+    } else this.at = reach(line, this.at, by, dir);
   }
 
   /** A click puts the cursor there, or ticks the task if it's on its box. */
   click(index, column) {
     if (this.error || this.conflict) return;
     const row = this.#rows[index];
+    this.anchor = null;
     if (!row) {
       this.#place(Infinity, Infinity);
       return;
@@ -363,6 +421,7 @@ export class Note {
     const cursor = this.#cursorRow(rows);
     if (this.#follow) this.scroll = Math.min(cursor, Math.max(this.scroll, cursor - room + 1));
     this.scroll = Math.max(0, Math.min(this.scroll, rows.length - room));
+    const selected = this.#selected;
     for (let i = 0; i < room; i++) {
       const index = this.scroll + i;
       grid.area(x, top + i, w, 1, { type: 'panel', inNote: true, note: index, x });
@@ -371,7 +430,14 @@ export class Note {
       const line = this.lines[row.line];
       const done = /[xX]/.test(TASK.exec(line)?.[2] ?? '');
       const style = done ? t.dim : /^#+ /.test(line) ? t.strong : t.text;
-      grid.text(x, top + i, line.slice(row.start, row.end).replaceAll('\t', ' '), style, w);
+      const shown = line.slice(row.start, row.end).replaceAll('\t', ' ');
+      grid.text(x, top + i, shown, style, w);
+      if (selected && row.line >= selected[0].row && row.line <= selected[1].row) {
+        const from = row.line === selected[0].row ? Math.max(0, selected[0].at - row.start) : 0;
+        const to = row.line === selected[1].row ? Math.max(0, selected[1].at - row.start) : shown.length;
+        const start = x + textWidth(shown.slice(0, from));
+        if (to > from) grid.text(start, top + i, shown.slice(from, to), `${style ? `${style};` : ''}7`, x + w - start);
+      }
       if (index === cursor && focused && !this.conflict) {
         grid.cursor = { x: x + Math.min(w - 1, textWidth(line.slice(row.start, this.at).replaceAll('\t', ' '))), y: top + i };
       }
@@ -380,32 +446,10 @@ export class Note {
   }
 }
 
-const MOVES = {
-  '\x1b[A': -1, '\x1b[B': 1, '\x1bOA': -1, '\x1bOB': 1, '\x1b[5~': -10, '\x1b[6~': 10,
-  '\x1b[D': 'left', '\x1b[C': 'right', '\x1bOD': 'left', '\x1bOC': 'right',
-  '\x1b[H': 'home', '\x1b[F': 'end', '\x1bOH': 'home', '\x1bOF': 'end', '\x01': 'home', '\x05': 'end',
-};
-
-/** Characters with their width. A tab counts as one space, and other control codes as nothing. */
-function characters(text) {
-  const out = [];
-  for (const ch of text) {
-    const w = ch === '\t' ? 1 : textWidth(ch);
-    if (w === 0 && out.length) out.at(-1)[0] += ch;
-    else out.push([ch, w]);
-  }
-  return out;
-}
-
-/** The place one character before or after another. */
-function step(line, at, by) {
-  let before = 0;
-  for (const [ch] of characters(line)) {
-    const after = before + ch.length;
-    if (by > 0 ? after > at : after >= at) return by > 0 ? after : before;
-    before = after;
-  }
-  return by > 0 ? line.length : before;
+/** Where a move inside a line ends. */
+function reach(line, at, by, dir) {
+  if (by === 'line') return dir < 0 ? 0 : line.length;
+  return by === 'word' ? wordStep(line, at, dir) : step(line, at, dir);
 }
 
 /** The place in a line that's shown in a column of one of its rows. */

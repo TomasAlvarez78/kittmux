@@ -1,3 +1,5 @@
+import { commandKey } from './editing.js';
+
 /*
  * Terminals with the kitty keyboard protocol can tell Ctrl+Enter and Shift+Enter from Enter, but
  * they also send other keys in a new way. Programs in the panes know only the usual one, so
@@ -13,6 +15,7 @@ export const KEYS_OFF = '\x1b[<u';
 const SHIFT = 1;
 const ALT = 2;
 const CTRL = 4;
+const CMD = 8;
 const LOCKS = 64 | 128; // Caps Lock and Num Lock.
 
 // Codes of the numeric keypad's keys.
@@ -41,16 +44,21 @@ function modified(sequence, mods) {
 /** A key given by its code, as { raw, newline }, or null if programs never got anything for it. */
 function fromCode(code, shifted, base, mods) {
   const held = mods & ~LOCKS;
-  if (held > (SHIFT | ALT | CTRL)) return null; // Cmd, the Windows key and the like.
   const alt = held & ALT ? '\x1b' : '';
   const key = KEYPAD[code] ?? character(code);
   if (key.length > 1 && key.startsWith('\x1b')) return { raw: modified(key, held) };
+  if (held === CMD || held === (CMD | SHIFT)) {
+    // Programs have no code for these, so only the meaning is passed on.
+    const edit = commandKey(control(key) || key === '\x7f' ? key : character(base) || key, (held & SHIFT) > 0);
+    return edit && { raw: '', edit };
+  }
+  if (held > (SHIFT | ALT | CTRL)) return null; // The Windows key and the like.
   if (key === '\r') {
     // Alt+Enter has always been a key of its own.
     return !alt && held ? { raw: '\r', newline: true } : { raw: `${alt}\r` };
   }
   if (key === '\t') return { raw: alt + (held & SHIFT ? '\x1b[Z' : '\t') };
-  if (key === '\x7f') return { raw: alt + (held & CTRL ? '\b' : '\x7f') };
+  if (key === '\x7f') return { raw: alt + (held & CTRL ? '\b' : '\x7f'), ...(held & CTRL && { edit: { do: 'erase', by: 'word', dir: -1 } }) };
   if (key === '\x1b') return { raw: `${alt}\x1b` };
   if (!key || /\p{Co}/u.test(key)) return null; // Shift by itself, volume keys and the like.
   const upper = shifted ? character(shifted) : key.toUpperCase().length === key.length ? key.toUpperCase() : key;
@@ -62,7 +70,7 @@ function fromCode(code, shifted, base, mods) {
 
 /**
  * Converts a key to what programs expect. Returns { raw }, with `newline` for Ctrl+Enter and
- * Shift+Enter, or null to ignore it.
+ * Shift+Enter, and `edit` for an action its code doesn't tell (see editing.js), or null to ignore it.
  */
 export function usualKey(raw) {
   let m = /^\x1b\[(\d+)(?::(\d*))?(?::(\d*))?(?:;(\d*)(?::(\d+))?)?(?:;[\d:]*)?u$/.exec(raw);

@@ -3,6 +3,7 @@ import { History, calendar, lastDays, showAmount } from './activity.js';
 import { agents } from './agents/index.js';
 import { listFolder, readText, showFolder, stampOf } from './files.js';
 import { keyName } from './input.js';
+import { editAction } from './editing.js';
 import { Note } from './note.js';
 import { SETTINGS } from './settings.js';
 import { locateTool } from './tools.js';
@@ -575,6 +576,11 @@ export class Panel {
     if (this.inNote && this.settings.get('note')) {
       if (name === 'esc') this.focused = false;
       else if (name === 'tab') this.inNote = false;
+      else if (['copy', 'cut'].includes(editAction(token)?.do)) {
+        const text = this.note?.selectedText;
+        if (text) this.onCopy(text);
+        this.note?.input(token);
+      }
       else if (token.type === 'key' || token.type === 'paste') this.note?.input(token);
       return;
     }

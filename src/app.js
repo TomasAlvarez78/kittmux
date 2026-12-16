@@ -4,6 +4,7 @@ import {
   Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
   drawKeyMenu,
 } from './dialogs.js';
+import { lineKey } from './editing.js';
 import { InputParser, encode, keyName } from './input.js';
 import { KEYS_OFF, KEYS_ON } from './keys.js';
 import * as layout from './layout.js';
@@ -420,13 +421,18 @@ export class App {
     if (!pane) {
       if (token.type === 'key') this.#command(token.raw); // Nothing is open, so skip the command key.
     } else if (pane.session) {
-      if (token.raw === '\x03' && pane.selection && !this.settings.get('copyOnSelect')) {
+      if (pane.selection && (token.edit?.do === 'copy' || (token.raw === '\x03' && !this.settings.get('copyOnSelect')))) {
         this.#copy(pane);
         pane.select(null);
         return;
       }
       // The agent adds a line instead of sending. In a shell it's the same as Enter.
-      pane.write(token.newline && pane.agent ? pane.agent.newline : encode(token, pane.session.term.modes));
+      const { modes, buffer } = pane.session.term;
+      // Programs such as vim, which fill the screen of a shell, have their own use for these.
+      const edits = pane.agent || buffer.active.type === 'normal';
+      const key = token.newline && pane.agent ? pane.agent.newline
+        : (edits ? lineKey(token, { powershell: isWindows && !pane.agent }) : null) ?? encode(token, modes);
+      if (key) pane.write(key);
     } else if (keyName(token.raw) === 'enter') {
       this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
       this.#save();

@@ -20,7 +20,7 @@ test('keys reported the new way become the usual ones', () => {
   }
   const cases = {
     '\x1b[27u': '\x1b', '\x1b[27;3u': '\x1b\x1b', '\x1b[13u': '\r', '\x1b[13;3u': '\x1b\r', '\x1b[13;65u': '\r',
-    '\x1b[9;2u': '\x1b[Z', '\x1b[9;5u': '\t', '\x1b[127;5u': '\b', '\x1b[127;3u': '\x1b\x7f', '\x1b[127;2u': '\x7f',
+    '\x1b[9;2u': '\x1b[Z', '\x1b[9;5u': '\t', '\x1b[127;3u': '\x1b\x7f', '\x1b[127;2u': '\x7f',
     '\x1b[32;5u': '\0', '\x1b[32;2u': ' ', '\x1b[32;3u': '\x1b ',
     '\x1b[47:63;4u': '\x1b?', '\x1b[45:95;6u': '\x1f', '\x1b[91;5u': '\x1b', '\x1b[92;5u': '\x1c', '\x1b[93;5u': '\x1d', '\x1b[47;5u': '\x1f',
     '\x1b[48;5u': '0', '\x1b[1089::99;5u': '\x03', // Ctrl+C on a Russian keyboard.
@@ -37,8 +37,8 @@ test('usual keys are left as they are', () => {
 });
 
 test('keys programs never got are ignored', () => {
-  // Cmd+C, Shift by itself, volume, a key being released, and nonsense.
-  for (const raw of ['\x1b[99;9u', '\x1b[57441;2u', '\x1b[57439u', '\x1b[97;1:3u', '\x1b[1;1:3A', '\x1b[0u', '\x1b[99999999u']) assert.equal(usualKey(raw), null, JSON.stringify(raw));
+  // Cmd+K, Windows+C, Shift by itself, volume, a key being released, and nonsense.
+  for (const raw of ['\x1b[107;9u', '\x1b[99;17u', '\x1b[57441;2u', '\x1b[57439u', '\x1b[97;1:3u', '\x1b[1;1:3A', '\x1b[0u', '\x1b[99999999u']) assert.equal(usualKey(raw), null, JSON.stringify(raw));
 });
 
 test('Ctrl+Enter and Shift+Enter are new lines, and Enter anywhere else', () => {
