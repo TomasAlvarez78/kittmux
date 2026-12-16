@@ -15,7 +15,7 @@ export class Workspaces {
   active = null;
   inFront = true; // Whether this window has the keyboard, as far as the terminal says.
   colors = {}; // The real terminal's, for the tools that ask.
-  #closing = false;
+  closing = false; // Whether kittmux is ending.
 
   constructor({ store, settings, placement, panel, alerts, hooks }) {
     this.store = store;
@@ -136,7 +136,7 @@ export class Workspaces {
 
   /** Closes a session. */
   remove(ws, pane) {
-    if (this.#closing || ws.panes.get(pane.id) !== pane) return;
+    if (this.closing || ws.panes.get(pane.id) !== pane) return;
     if (ws === this.active) this.hooks.release();
     if (ws === this.active && ws.focused === pane.id) this.hooks.normal();
     ws.remove(pane);
@@ -230,7 +230,7 @@ export class Workspaces {
   async quit() {
     for (const pane of this.allPanes()) pane.follow();
     this.save();
-    this.#closing = true;
+    this.closing = true;
     await Promise.allSettled(this.allPanes().map((p) => p.close()));
   }
 }

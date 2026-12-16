@@ -8,17 +8,13 @@ import { MIN_PANES } from './placement.js';
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
 
-/**
- * The mouse: what a click does, dragging, selecting text, and passing events on to programs.
- * `actions` are the ones of commands that a click can also start: newWorkspace, pick, openHistory,
- * openSettings, openHelp, askRestart and command(raw).
- */
+/** The mouse: what a click does, dragging, selecting text, and passing events on to programs. */
 export class Pointer {
   #drag = null; // What the mouse button is holding: a divider, a selection or a program.
   #lastClick = { time: 0 };
   #resizeTimer = null;
 
-  constructor({ stdout, settings, placement, renderer, workspaces, panel, view, actions }) {
+  constructor({ stdout, settings, placement, renderer, workspaces, panel, view, commands }) {
     this.stdout = stdout;
     this.settings = settings;
     this.placement = placement;
@@ -26,7 +22,7 @@ export class Pointer {
     this.workspaces = workspaces;
     this.panel = panel;
     this.view = view;
-    this.actions = actions;
+    this.commands = commands;
   }
 
   /** Takes a mouse event (see input.js). */
@@ -78,15 +74,15 @@ export class Pointer {
     this.view.mode = 'normal';
     if (type === 'workspace') {
       if (workspace !== ws) this.workspaces.activate(workspace);
-    } else if (type === 'newWorkspace') this.actions.newWorkspace();
+    } else if (type === 'newWorkspace') this.commands.newWorkspace();
     else if (type === 'waiting') this.workspaces.goTo(workspace, pane);
     else if (type === 'session') this.workspaces.focus(id);
-    else if (type === 'newSession') this.actions.pick();
-    else if (type === 'history') this.actions.openHistory();
-    else if (type === 'settings') this.actions.openSettings();
-    else if (type === 'restart') this.actions.askRestart();
-    else if (type === 'help') this.actions.openHelp();
-    else if (type === 'key' && raw) this.actions.command(raw);
+    else if (type === 'newSession') this.commands.pick();
+    else if (type === 'history') this.commands.openHistory();
+    else if (type === 'settings') this.commands.openSettings();
+    else if (type === 'restart') this.commands.askRestart();
+    else if (type === 'help') this.commands.openHelp();
+    else if (type === 'key' && raw) this.commands.run(raw);
     if (!handle) return;
     if (id !== undefined) this.workspaces.focus(id);
     let moved = false;
