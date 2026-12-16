@@ -8,7 +8,7 @@ const FRAME = 16;
 
 /**
  * Draws the whole screen, as few times as needed, and shows messages in the last row.
- * `sessions` has the workspaces as { list, active }, and `view` the { mode, dialog } over them.
+ * `view` is the { mode, dialog } over the sessions.
  * `onFrame` runs right before each frame, to bring up to date what it shows.
  */
 export class Renderer {
@@ -20,10 +20,10 @@ export class Renderer {
   #note = '';
   #noteTimer = null;
 
-  constructor({ stdout, settings, sessions, view, placement, panel, updates, onFrame }) {
+  constructor({ stdout, settings, workspaces, view, placement, panel, updates, onFrame }) {
     this.stdout = stdout;
     this.settings = settings;
-    this.sessions = sessions;
+    this.workspaces = workspaces;
     this.view = view;
     this.placement = placement;
     this.panel = panel;
@@ -57,7 +57,7 @@ export class Renderer {
 
   /** Asks for a frame. Those asked for at almost the same time are one. */
   draw() {
-    if (this.#timer || this.#blocked || this.#stopped || !this.sessions.active) return;
+    if (this.#timer || this.#blocked || this.#stopped || !this.workspaces.active) return;
     this.#timer = setTimeout(() => {
       this.#timer = null;
       if (this.#stopped) return;
@@ -100,7 +100,7 @@ export class Renderer {
   #compose() {
     const { columns, rows } = this.stdout;
     const grid = new Grid(columns, rows);
-    const ws = this.sessions.active;
+    const ws = this.workspaces.active;
     const { order } = ws;
     const { mode, dialog } = this.view;
     const { panes, dividers, handles } = this.placement.place(ws);
@@ -127,12 +127,12 @@ export class Renderer {
     }
     if (this.placement.sidebarWidth) {
       drawSidebar(grid, {
-        workspaces: this.sessions.list,
+        workspaces: this.workspaces.list,
         active: ws,
         width: this.placement.sidebarWidth,
         height: rows - 1,
         theme: this.#theme.sidebar,
-        waiting: this.settings.get('waitingList') ? waitingSessions(this.sessions.list) : [],
+        waiting: this.settings.get('waitingList') ? waitingSessions(this.workspaces.list) : [],
         reminder: this.settings.get('keyReminder') ? this.settings.label('prefix') : null,
       });
     }
@@ -153,7 +153,7 @@ export class Renderer {
   }
 
   #drawPane(grid, id, rect, order) {
-    const { active } = this.sessions;
+    const { active } = this.workspaces;
     const pane = active.panes.get(id);
     const on = id === active.focused && !this.panel.focused;
     const t = this.#theme.main;
@@ -190,7 +190,7 @@ export class Renderer {
   }
 
   #drawFooter(grid, y) {
-    const { pane, zoomed } = this.sessions.active;
+    const { pane, zoomed } = this.workspaces.active;
     const { mode } = this.view;
     const hints = {
       normal: `${this.settings.label('prefix')} then ? for keys`,

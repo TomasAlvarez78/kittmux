@@ -9,7 +9,7 @@ import { InputParser, encode, keyName } from '../terminal/input.js';
 import { KEYS_OFF, KEYS_ON } from '../terminal/keys.js';
 import { MOUSE_OFF, MOUSE_ON, encodeMouse } from '../terminal/mouse.js';
 import { Selection } from '../terminal/selection.js';
-import { meow, setKittyMode } from '../ui/cats.js';
+import { setKittyMode } from '../ui/cats.js';
 import {
   Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
 } from '../ui/dialogs/index.js';
@@ -18,7 +18,7 @@ import * as layout from './layout.js';
 import { MIN_PANES, Placement } from './placement.js';
 import { Renderer } from './renderer.js';
 import { Updates } from './update.js';
-import { Workspace } from './workspace.js';
+import { Workspaces } from './workspaces.js';
 
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
@@ -34,8 +34,6 @@ const ENTER = `\x1b[?1049h\x1b[?1004h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmu
 const LEAVE = `${KEYS_OFF}${MOUSE_OFF}\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?1049l`;
 
 export class App {
-  #workspaces = [];
-  #active = null;
   #view = { mode: 'normal', dialog: null }; // What's over the sessions. The mode is normal, prefix, resize or scroll.
   #drag = null; // What the mouse button is holding: a divider, a selection or a program.
   #lastClick = { time: 0 };
@@ -43,9 +41,7 @@ export class App {
   #timesTimer = null;
   #topicsTimer = null;
   #updatesTimer = null;
-  #colors = {};
   #quitting = null;
-  #inFront = true; // Whether this window has the keyboard, as far as the terminal says.
   #crash = null;
   #done = Promise.withResolvers();
 
@@ -60,14 +56,19 @@ export class App {
     this.restart = false; // Whether to start again after it ends.
     this.panel = new Panel({ settings, store, onChange: () => this.renderer.draw(), onCopy: (text) => this.renderer.copy(text) });
     this.placement = new Placement({ settings, stdout, panel: this.panel });
-    const app = this;
-    const sessions = {
-      get list() { return app.#workspaces; },
-      get active() { return app.#active; },
-    };
+    this.workspaces = new Workspaces({
+      store, settings, placement: this.placement, panel: this.panel, alerts: this.alerts,
+      hooks: {
+        say: (text, ms) => this.renderer.say(text, ms),
+        draw: () => this.renderer.draw(),
+        copied: (data) => stdout.write(`\x1b]52;${data}\x07`),
+        release: () => this.#cancelDrag(),
+        normal: () => { this.#view.mode = 'normal'; },
+      },
+    });
     this.renderer = new Renderer({
-      stdout, settings, sessions, view: this.#view, placement: this.placement, panel: this.panel, updates: this.updates,
-      onFrame: () => this.#updatePanel(),
+      stdout, settings, workspaces: this.workspaces, view: this.#view, placement: this.placement, panel: this.panel, updates: this.updates,
+      onFrame: () => this.workspaces.updatePanel(),
     });
   }
 
@@ -79,7 +80,7 @@ export class App {
     const onResize = () => {
       this.#cancelDrag();
       this.renderer.reset();
-      this.#arrange();
+      this.workspaces.arrange();
     };
     const onDrain = () => this.renderer.resume();
     const onSignal = () => {
@@ -111,14 +112,14 @@ export class App {
       if (this.#quitting) return; // Told to close before it opened anything.
       if (note) this.renderer.say(note, 10_000);
       const saved = state ?? { active: 1, workspaces: [{ id: 1, name: 'Main', cwd }] };
-      for (const w of saved.workspaces) this.#addWorkspace(w);
+      for (const w of saved.workspaces) this.workspaces.add(w);
       this.panel.restore(saved.panel);
-      this.#activate(this.#workspaces.find((w) => w.id === saved.active) ?? this.#workspaces[0]);
-      if (open) this.#open(open, cwd);
-      else if (!this.#active.panes.size) this.#pick();
+      this.workspaces.activate(this.workspaces.list.find((w) => w.id === saved.active) ?? this.workspaces.list[0]);
+      if (open) this.workspaces.open(open, cwd);
+      else if (!this.workspaces.active.panes.size) this.#pick();
       this.renderer.draw();
       this.#timesTimer = setInterval(() => this.placement.sidebarWidth && this.settings.get('waitingList') && this.renderer.draw(), TIMES_EVERY);
-      this.#topicsTimer = setInterval(() => this.#findTopics() && this.renderer.draw(), TOPICS_EVERY);
+      this.#topicsTimer = setInterval(() => this.workspaces.findTopics() && this.renderer.draw(), TOPICS_EVERY);
       // Without saving, a restart would lose the sessions.
       if (this.store?.locked) this.#updatesTimer = setInterval(() => this.updates.look() && this.renderer.draw(), UPDATES_EVERY);
       await this.#done.promise;
@@ -147,12 +148,7 @@ export class App {
 
   /** Saves the layout, then stops every session. */
   quit() {
-    this.#quitting ??= (async () => {
-      for (const pane of this.#allPanes()) pane.follow();
-      this.#save();
-      await Promise.allSettled(this.#allPanes().map((p) => p.close()));
-      this.#done.resolve();
-    })();
+    this.#quitting ??= this.workspaces.quit().finally(() => this.#done.resolve());
     this.renderer.stop();
     return this.#quitting;
   }
@@ -172,8 +168,8 @@ export class App {
       this.restart = true;
       this.quit();
     };
-    const working = this.#allPanes().filter((p) => p.status === 'working').length;
-    const shells = this.#allPanes().some((p) => p.status === 'shell' && p.session);
+    const working = this.workspaces.allPanes().filter((p) => p.status === 'working').length;
+    const shells = this.workspaces.allPanes().some((p) => p.status === 'shell' && p.session);
     const stops = [working && `${working} ${working === 1 ? 'session that\'s' : 'sessions that are'} working`, shells && 'what runs in the shells'].filter(Boolean);
     if (stops.length) this.#view.dialog = new Confirm(`Restart? It stops ${stops.join(' and ')}.`, go);
     else go();
@@ -182,47 +178,13 @@ export class App {
 
   // ---- Workspaces and sessions ----
 
-  #allPanes() {
-    return this.#workspaces.flatMap((w) => [...w.panes.values()]);
-  }
-
-  /** Whether another session has the same tool and folder. */
-  #isShared(pane) {
-    return this.#allPanes().some((p) => p !== pane && p.agent && p.agent === pane?.agent && p.cwd === pane.cwd);
-  }
-
-  #addWorkspace(saved) {
-    const ws = new Workspace(saved);
-    this.#workspaces.push(ws);
-    for (const pane of ws.panes.values()) this.#track(ws, pane);
-    return ws;
-  }
-
-  /** Shows a workspace. Its sessions start the first time. */
-  #activate(ws) {
-    this.#cancelDrag();
-    this.#active = ws;
-    this.#view.mode = 'normal';
-    this.#updateFocus();
-    if (!ws.started) {
-      ws.started = true;
-      for (const pane of ws.panes.values()) {
-        const shared = this.#isShared(pane);
-        this.#start(ws, pane, { resume: pane.conversation !== null, shared });
-        if (shared && pane.agent?.sharedHint) this.renderer.say(pane.agent.sharedHint, 10_000);
-      }
-    }
-    this.#arrange();
-    this.#save();
-  }
-
   #newWorkspace() {
     this.#view.dialog = new WorkspaceForm({
       title: 'New workspace',
-      cwd: this.#active.cwd,
+      cwd: this.workspaces.active.cwd,
       onDone: (name, cwd) => {
-        const id = Math.max(...this.#workspaces.map((w) => w.id)) + 1;
-        this.#activate(this.#addWorkspace({ id, name, cwd }));
+        const id = Math.max(...this.workspaces.list.map((w) => w.id)) + 1;
+        this.workspaces.activate(this.workspaces.add({ id, name, cwd }));
         this.#pick();
       },
     });
@@ -234,7 +196,7 @@ export class App {
       name: ws.name,
       onDone: (name) => {
         ws.name = name;
-        this.#save();
+        this.workspaces.save();
       },
     });
   }
@@ -246,134 +208,20 @@ export class App {
       hint: 'Enter to save · Empty for the automatic name · Esc to cancel',
       onDone: (name) => {
         pane.label = name;
-        this.#save();
+        this.workspaces.save();
       },
     });
   }
 
-  /** Names the sessions by what they're about. Returns whether a name changed. */
-  #findTopics() {
-    const on = this.settings.get('topics');
-    return this.#allPanes().map((pane) => pane.findTopic(on, this.#isShared(pane))).includes(true);
-  }
-
   #closeWorkspace(ws) {
-    if (this.#workspaces.length === 1) {
+    if (this.workspaces.list.length === 1) {
       this.renderer.say('This is the only workspace, so it can\'t be closed');
       return;
     }
-    const close = () => {
-      const i = this.#workspaces.indexOf(ws);
-      this.#workspaces.splice(i, 1);
-      for (const pane of ws.panes.values()) pane.close();
-      if (ws === this.#active) this.#activate(this.#workspaces[Math.min(i, this.#workspaces.length - 1)]);
-      else this.#save();
-    };
+    const close = () => this.workspaces.close(ws);
     const n = ws.panes.size;
     if (!n) close();
     else this.#view.dialog = new Confirm(`Close ${ws.name} and its ${n === 1 ? 'session' : `${n} sessions`}?`, close);
-  }
-
-  #track(ws, pane) {
-    pane.on('change', () => this.renderer.draw());
-    pane.on('clipboard', (data) => this.stdout.write(`\x1b]52;${data}\x07`));
-    pane.on('waiting', () => {
-      if (this.settings.get('bellWaiting')) this.alerts.play('waiting');
-      this.#notify(ws, pane, 'waiting');
-    });
-    pane.on('done', () => {
-      if (this.settings.get('bellDone')) this.alerts.play('done');
-      this.#notify(ws, pane, 'done');
-    });
-    pane.on('ready', () => this.#notify(ws, pane, 'ready')); // Only matters if the user is in another app.
-    pane.on('restarted', () => {
-      this.renderer.say(`${pane.name}: nothing to resume, so a new conversation was started`);
-      this.#save();
-    });
-    pane.on('switched', () => this.#save());
-    pane.on('finished', () => this.#remove(ws, pane));
-  }
-
-  /** Tells the user about a session they aren't looking at. Never says what's in it. */
-  #notify(ws, pane, what) {
-    const waiting = what === 'waiting';
-    if (!this.settings.get(waiting ? 'notifyWaiting' : 'notifyDone')) return;
-    const area = this.placement.panelArea();
-    const onScreen = ws === this.#active && (!ws.zoomed || ws.focused === pane.id) && !area?.covers;
-    if (this.#inFront && onScreen) return;
-    this.alerts.notify({
-      id: `kittmux-${ws.id}-${pane.id}`,
-      title: `${pane.name} ${meow(waiting ? 'needs you' : 'has finished')}`,
-      body: ws.name,
-      rang: what !== 'ready' && this.settings.get(waiting ? 'bellWaiting' : 'bellDone'),
-    });
-  }
-
-  #start(ws, pane, options = {}) {
-    const { w, h } = this.placement.inner(ws, pane.id);
-    pane.start({ cols: w, rows: h, colors: this.#colors, ...options });
-  }
-
-  #open(agent, cwd, dir = null, conversation = null) {
-    const ws = this.#active;
-    const { panes } = this.placement.place(ws);
-    const spot = dir ? { id: ws.focused, dir } : layout.bestSplit(panes, ws.focused);
-    if (ws.tree && (!spot || !layout.canSplit(panes.get(spot.id), spot.dir))) {
-      this.renderer.say('No room for another pane. Make the window bigger or close one.');
-      return;
-    }
-    const pane = ws.add({ agent: agent === 'shell' ? null : agent, cwd, conversation }, spot);
-    this.#track(ws, pane);
-    this.#arrange();
-    this.#start(ws, pane, { resume: conversation !== null });
-    this.#focus(pane.id);
-    this.#save();
-  }
-
-  #remove(ws, pane) {
-    if (this.#quitting || ws.panes.get(pane.id) !== pane) return;
-    if (ws === this.#active) this.#cancelDrag();
-    if (ws === this.#active && ws.focused === pane.id) this.#view.mode = 'normal';
-    ws.remove(pane);
-    pane.close();
-    this.#updateFocus();
-    this.#arrange();
-    this.#save();
-  }
-
-  #focus(id) {
-    this.#active.focused = id;
-    const { wide } = this.panel;
-    this.panel.leave();
-    this.#updateFocus();
-    if (this.#active.zoomed || wide) this.#arrange();
-    this.renderer.draw();
-  }
-
-  /** Tells every pane whether it's the one being looked at. */
-  #updateFocus() {
-    for (const ws of this.#workspaces) {
-      for (const pane of ws.panes.values()) pane.focus(ws === this.#active && pane.id === ws.focused);
-    }
-  }
-
-  #save() {
-    try {
-      this.store?.save({ active: this.#active.id, panel: this.panel.tab, workspaces: this.#workspaces.map((w) => w.saved()) });
-    } catch (error) {
-      this.renderer.say(`Couldn't save the layout: ${error.message}`);
-    }
-  }
-
-  /** Gives every pane its size, including those in hidden workspaces. */
-  #arrange() {
-    for (const ws of this.#workspaces) {
-      for (const pane of ws.panes.values()) {
-        const { w, h } = this.placement.inner(ws, pane.id);
-        pane.resize(w, h);
-      }
-    }
-    this.renderer.draw();
   }
 
   // ---- Input ----
@@ -382,14 +230,14 @@ export class App {
     if (this.#quitting) return;
     if (token.type === 'osc') {
       const m = /^(10|11);(rgb:[0-9a-fA-F/]+)$/.exec(token.data);
-      if (m) this.#colors[m[1]] = m[2];
+      if (m) this.workspaces.colors[m[1]] = m[2];
       return;
     }
     if (token.raw === '\x1b[I' || token.raw === '\x1b[O') {
-      this.#inFront = token.raw === '\x1b[I';
+      this.workspaces.inFront = token.raw === '\x1b[I';
       return;
     }
-    if (!this.#active) return; // Still starting.
+    if (!this.workspaces.active) return; // Still starting.
     if (token.type === 'mouse') {
       this.#mouse(token);
       this.renderer.draw();
@@ -403,18 +251,18 @@ export class App {
       this.#view.mode = 'normal';
       if (token.type === 'key') this.#command(token.raw);
     } else if (token.raw === this.settings.get('prefix')) {
-      const { pane } = this.#active;
+      const { pane } = this.workspaces.active;
       if (pane) pane.scroll = 0;
       this.#view.mode = 'prefix';
     } else if (this.#view.mode === 'resize') {
       const direction = DIRECTIONS[keyName(token.raw)];
       if (direction) {
-        const ws = this.#active;
+        const ws = this.workspaces.active;
         ws.tree = layout.resize(ws.tree, ws.focused, direction);
-        this.#arrange();
+        this.workspaces.arrange();
       } else {
         this.#view.mode = 'normal';
-        this.#save();
+        this.workspaces.save();
       }
     } else if (this.#view.mode === 'scroll') {
       this.#scrollKey(token);
@@ -426,7 +274,7 @@ export class App {
   }
 
   #send(token) {
-    const { pane } = this.#active;
+    const { pane } = this.workspaces.active;
     if (this.panel.focused) {
       this.panel.input(token);
       if (!this.panel.focused) this.#leavePanel();
@@ -448,8 +296,8 @@ export class App {
         : (edits ? lineKey(token, { shell: !pane.agent, powershell: isWindows && !pane.agent }) : null) ?? encode(token, modes);
       if (key) pane.write(key);
     } else if (keyName(token.raw) === 'enter') {
-      this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
-      this.#save();
+      this.workspaces.start(this.workspaces.active, pane, { resume: pane.conversation !== null, shared: true });
+      this.workspaces.save();
     }
   }
 
@@ -461,34 +309,23 @@ export class App {
       this.renderer.say('The Usage tab is switched off in Settings');
       return;
     }
-    this.#panelFollows();
+    this.workspaces.followPanel();
     if (this.panel.tab === tab && this.placement.panelArea()) this.panel.close();
     else this.panel.show(tab);
-    this.#arrange();
-    this.#save();
-  }
-
-  /** Tells the panel whether it's on screen, and what to show. */
-  #updatePanel() {
-    this.panel.visible = this.placement.panelArea() !== null;
-    if (this.panel.visible) this.#panelFollows();
-  }
-
-  #panelFollows() {
-    const { pane, cwd } = this.#active;
-    this.panel.follow({ pane: pane ?? null, cwd: pane?.cwd ?? cwd, shared: this.#isShared(pane) });
+    this.workspaces.arrange();
+    this.workspaces.save();
   }
 
   #closePanel() {
     this.panel.close();
-    this.#arrange();
-    this.#save();
+    this.workspaces.arrange();
+    this.workspaces.save();
   }
 
   /** Back to the session. */
   #leavePanel() {
     this.panel.leave();
-    this.#arrange();
+    this.workspaces.arrange();
   }
 
   #dragPanel(from) {
@@ -496,7 +333,7 @@ export class App {
       if (this.placement.panelWidth === null) return;
       this.settings.set('panelWidth', this.placement.panelWidth);
       this.placement.panelWidth = null;
-      this.#arrange();
+      this.workspaces.arrange();
     };
     this.#drag = {
       move: (e) => {
@@ -506,7 +343,7 @@ export class App {
         this.placement.panelWidth = Math.max(min, Math.min(max, room, this.stdout.columns - e.x));
         this.#resizeTimer ??= setTimeout(() => {
           this.#resizeTimer = null;
-          this.#arrange();
+          this.workspaces.arrange();
         }, RESIZE_DELAY);
       },
       end: finish,
@@ -535,8 +372,8 @@ export class App {
       const { tab } = this.panel;
       this.#drag = this.panel.mouse(event, target);
       if (this.panel.tab === tab) return;
-      this.#arrange();
-      this.#save();
+      this.workspaces.arrange();
+      this.workspaces.save();
     } else if (target.type === 'panelEdge' && kind === 'press' && button === 0) this.#dragPanel(event);
     else if (kind === 'press' && button === 0) this.#click(event, target);
   }
@@ -560,13 +397,13 @@ export class App {
   }
 
   #click({ x, y }, { type, workspace, pane, id, handle, raw }) {
-    const ws = this.#active;
+    const ws = this.workspaces.active;
     this.#view.mode = 'normal';
     if (type === 'workspace') {
-      if (workspace !== ws) this.#activate(workspace);
+      if (workspace !== ws) this.workspaces.activate(workspace);
     } else if (type === 'newWorkspace') this.#newWorkspace();
-    else if (type === 'waiting') this.#goTo(workspace, pane);
-    else if (type === 'session') this.#focus(id);
+    else if (type === 'waiting') this.workspaces.goTo(workspace, pane);
+    else if (type === 'session') this.workspaces.focus(id);
     else if (type === 'newSession') this.#pick();
     else if (type === 'history') this.#openHistory();
     else if (type === 'settings') this.#openSettings();
@@ -574,12 +411,12 @@ export class App {
     else if (type === 'help') this.#openHelp();
     else if (type === 'key' && raw) this.#command(raw);
     if (!handle) return;
-    if (id !== undefined) this.#focus(id);
+    if (id !== undefined) this.workspaces.focus(id);
     let moved = false;
     const finish = () => {
       if (!moved) return;
-      this.#arrange();
-      this.#save();
+      this.workspaces.arrange();
+      this.workspaces.save();
     };
     this.#drag = {
       move: (e) => {
@@ -588,7 +425,7 @@ export class App {
         ws.tree = layout.drag(ws.tree, handle, e.x, e.y);
         this.#resizeTimer ??= setTimeout(() => {
           this.#resizeTimer = null;
-          this.#arrange();
+          this.workspaces.arrange();
         }, RESIZE_DELAY);
       },
       end: finish,
@@ -605,7 +442,7 @@ export class App {
     ];
     if (kind === 'press') {
       this.#view.mode = 'normal';
-      this.#focus(pane.id);
+      this.workspaces.focus(pane.id);
       pane.select(null);
     }
     if (!session) return;
@@ -672,8 +509,8 @@ export class App {
   }
 
   #scrollKey(token) {
-    const { pane } = this.#active;
-    const page = this.placement.inner(this.#active, pane.id).h - 1;
+    const { pane } = this.workspaces.active;
+    const page = this.placement.inner(this.workspaces.active, pane.id).h - 1;
     const moves = {
       up: 1, k: 1, down: -1, j: -1, pageup: page, pagedown: -page, home: Infinity, end: -Infinity, g: Infinity, G: -Infinity,
     };
@@ -687,7 +524,7 @@ export class App {
 
   #command(raw) {
     const key = keyName(raw);
-    const { pane } = this.#active;
+    const { pane } = this.workspaces.active;
     const direction = DIRECTIONS[key];
     if (key === 'c') this.#pick();
     else if (key === '?') this.#openHelp();
@@ -699,27 +536,27 @@ export class App {
       this.settings.step('sidebar', 1);
       this.#settingChanged('sidebar');
     } else if (/^[1-9]$/.test(key)) {
-      const id = this.#active.order[key - 1];
-      if (id !== undefined) this.#focus(id);
-    } else if (key === 'o') this.#nextNeedingAttention();
+      const id = this.workspaces.active.order[key - 1];
+      if (id !== undefined) this.workspaces.focus(id);
+    } else if (key === 'o') this.workspaces.goToNext();
     else if (key === 'w') {
       this.#view.dialog = new WorkspaceList({
-        workspaces: this.#workspaces, active: this.#active, onDone: (ws) => this.#activate(ws),
+        workspaces: this.workspaces.list, active: this.workspaces.active, onDone: (ws) => this.workspaces.activate(ws),
       });
     } else if (key === 'N') this.#newWorkspace();
-    else if (key === 'W') this.#renameWorkspace(this.#active);
-    else if (key === 'D') this.#closeWorkspace(this.#active);
+    else if (key === 'W') this.#renameWorkspace(this.workspaces.active);
+    else if (key === 'D') this.#closeWorkspace(this.workspaces.active);
     else if (PANEL_KEYS[key]) this.#togglePanel(PANEL_KEYS[key]);
     else if (key === 't') {
       this.panel.visible = this.placement.panelArea() !== null;
       this.panel.toggleNote();
       if (!this.panel.focused) this.panel.leave();
-      this.#arrange();
-      this.#save();
+      this.workspaces.arrange();
+      this.workspaces.save();
     } else if (this.panel.focused && key === 'x') this.#closePanel();
     else if (this.panel.focused && key === 'z') {
       this.panel.wide = !this.panel.wide;
-      this.#arrange();
+      this.workspaces.arrange();
     } else if (this.panel.focused && direction) {
       if (direction === 'left') this.#leavePanel();
       else this.panel.move(direction);
@@ -734,12 +571,12 @@ export class App {
       if (pane.session?.term.buffer.active.baseY) this.#view.mode = 'scroll';
       else this.renderer.say('Nothing to scroll back to. This program may have its own scrolling.');
     } else if (key === 'z') {
-      this.#active.zoomed = !this.#active.zoomed;
-      this.#arrange();
-      this.#save();
+      this.workspaces.active.zoomed = !this.workspaces.active.zoomed;
+      this.workspaces.arrange();
+      this.workspaces.save();
     } else if (direction) {
-      const id = layout.neighbour(this.placement.place(this.#active).panes, pane.id, direction);
-      if (id !== null) this.#focus(id);
+      const id = layout.neighbour(this.placement.place(this.workspaces.active).panes, pane.id, direction);
+      if (id !== null) this.workspaces.focus(id);
       else if (direction === 'right' && this.panel.tab) this.panel.focused = true;
     }
   }
@@ -781,38 +618,17 @@ export class App {
     if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
     if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
     if (key === 'kittyMode') setKittyMode(this.settings.get(key));
-    if (key === 'topics') this.#findTopics();
+    if (key === 'topics') this.workspaces.findTopics();
     if (SETTINGS[key].type === 'file') setToolPaths(this.settings.toolPaths());
     if (key === 'theme' || key === 'accent') this.renderer.setTheme();
-    if (key === 'sidebar' || key === 'sidebarWidth' || key === 'panelWidth') this.#arrange();
+    if (key === 'sidebar' || key === 'sidebarWidth' || key === 'panelWidth') this.workspaces.arrange();
     this.renderer.draw();
-  }
-
-  #nextNeedingAttention() {
-    const all = this.#workspaces.flatMap((ws) => ws.order.map((id) => ({ ws, pane: ws.panes.get(id) })));
-    const at = all.findIndex(({ pane }) => pane === this.#active.pane);
-    const next = [...all.slice(at + 1), ...all.slice(0, Math.max(0, at))];
-    const found = next.find(({ pane }) => pane.status === 'waiting') ?? next.find(({ pane }) => pane.status === 'done');
-    if (!found) {
-      this.renderer.say('No other session needs you');
-      return;
-    }
-    this.#goTo(found.ws, found.pane);
-  }
-
-  /** Shows a session, in whichever workspace it is. */
-  #goTo(ws, pane) {
-    if (!this.#workspaces.includes(ws) || ws.panes.get(pane.id) !== pane) return; // It has just closed.
-    // Set first: showing the workspace marks its focused session as seen.
-    ws.focused = pane.id;
-    if (ws !== this.#active) this.#activate(ws);
-    this.#focus(pane.id);
   }
 
   /** Where the focused pane can be split: { places, dir }. `places` is null if there's nothing to ask. */
   #places(dir = null) {
-    const { panes } = this.placement.place(this.#active);
-    const { focused, pane } = this.#active;
+    const { panes } = this.placement.place(this.workspaces.active);
+    const { focused, pane } = this.workspaces.active;
     const places = pane && { row: layout.canSplit(panes.get(focused), 'row'), col: layout.canSplit(panes.get(focused), 'col') };
     return {
       places: places?.row || places?.col ? places : null, // Without room here, another pane may have it.
@@ -823,28 +639,23 @@ export class App {
   #openHistory() {
     const items = agents.filter((a) => a.history && locateTool(a.command))
       .flatMap((agent) => agent.history().map((c) => ({ agent, ...c }))).sort((a, b) => b.time - a.time);
-    const find = ({ agent, id }) => {
-      for (const ws of this.#workspaces) {
-        for (const pane of ws.panes.values()) if (pane.agent === agent && pane.conversation === id) return { ws, pane };
-      }
-      return null;
-    };
-    for (const pane of this.#allPanes()) pane.follow();
+    const find = ({ agent, id }) => this.workspaces.find(agent, id);
+    for (const pane of this.workspaces.allPanes()) pane.follow();
     this.#view.dialog = new HistoryList({
       items,
-      cwd: this.#active.pane?.cwd ?? this.#active.cwd,
+      cwd: this.workspaces.active.pane?.cwd ?? this.workspaces.active.cwd,
       ...this.#places(),
       isHere: (item) => find(item) !== null,
       onDone: (item, dir) => {
         const here = find(item);
-        if (here) this.#goTo(here.ws, here.pane);
-        else this.#open(item.agent.id, item.cwd, dir, item.id);
+        if (here) this.workspaces.goTo(here.ws, here.pane);
+        else this.workspaces.open(item.agent.id, item.cwd, dir, item.id);
       },
     });
   }
 
   #pick(dir = null) {
-    const { pane } = this.#active;
+    const { pane } = this.workspaces.active;
     const spot = this.#places(dir);
     if (dir && pane && !spot.places) {
       this.renderer.say('This pane is too small to split');
@@ -855,20 +666,20 @@ export class App {
         ...agents.map((a) => ({ id: a.id, name: a.name, installed: locateTool(a.command) !== null })),
         { id: 'shell', name: 'Shell', installed: true },
       ],
-      cwd: pane?.cwd ?? this.#active.cwd,
+      cwd: pane?.cwd ?? this.workspaces.active.cwd,
       ...spot,
-      onDone: (agent, cwd, where) => this.#open(agent, cwd, where),
+      onDone: (agent, cwd, where) => this.workspaces.open(agent, cwd, where),
     });
   }
 
   #askClose(pane) {
-    const ws = this.#active;
-    if (pane.status !== 'working') this.#remove(ws, pane);
-    else this.#view.dialog = new Confirm(`${pane.name} is still working. Close it?`, () => this.#remove(ws, pane));
+    const ws = this.workspaces.active;
+    if (pane.status !== 'working') this.workspaces.remove(ws, pane);
+    else this.#view.dialog = new Confirm(`${pane.name} is still working. Close it?`, () => this.workspaces.remove(ws, pane));
   }
 
   #askQuit() {
-    const working = this.#allPanes().filter((p) => p.status === 'working').length;
+    const working = this.workspaces.allPanes().filter((p) => p.status === 'working').length;
     if (!working) this.quit();
     else {
       const who = working === 1 ? '1 session is' : `${working} sessions are`;
