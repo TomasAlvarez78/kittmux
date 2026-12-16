@@ -150,3 +150,9 @@ If security software blocks kittmux, ask IT. Don't work around it.
 
 `npm test` runs the tests. `scripts/port-rules.py` regenerates the status rules from herdr's.
 See `NOTICE` for what is adapted from herdr.
+
+## License
+
+Apache 2.0 (see `LICENSE`). Free to use, change and share. kittmux is inspired by
+[herdr](https://github.com/herdrdev/herdr) and includes parts adapted from it; see `NOTICE`. It isn't affiliated
+with herdr.
