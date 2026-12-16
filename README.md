@@ -50,6 +50,7 @@ too. Ctrl+B itself can be changed in the settings.
 |---|---|
 | `c` | New session |
 | `H` | History: resume an earlier conversation |
+| `n` | Name this session |
 | `v` / `-` | Split: new session to the right / below. You can still change it after picking the tool |
 | `h j k l` or arrows | Move between panes |
 | `1` to `9` | Go to a session |
@@ -61,16 +62,43 @@ too. Ctrl+B itself can be changed in the settings.
 | `N` / `W` / `D` | New workspace / rename it / close it |
 | `s` | Settings |
 | `f` / `p` / `u` | Files, Plan or Usage in the side panel; the same key closes it |
+| `m` | My prompts in this session, with their answers |
 | `t` | Show or hide the to-do under them |
 | `b` | Show or hide the sidebar |
 | `x` | Close the current pane |
 | `q` | Quit |
+| `U` | Restart to use a new version |
 | `?` | Help |
 | Ctrl+B again | Send Ctrl+B to the program |
 
 **Ctrl+Enter** or **Shift+Enter**, without Ctrl+B, adds a line to a message instead of sending it. It needs a terminal
 that can tell them from Enter, such as kitty, Ghostty or Windows Terminal 1.25. Elsewhere, try Ctrl+J. Checked with
 Claude Code, Copilot and Antigravity. In a shell they work as Enter.
+
+### While writing
+
+These work in the to-do, kittmux's text boxes, the message of an AI tool and shells. Programs that fill the screen of a
+shell, such as vim, get the keys as they are.
+
+| Keys | What they do |
+|---|---|
+| Option, Alt or Ctrl + left/right | Move by word |
+| Option, Alt or Ctrl + Backspace/Delete | Delete a word |
+| Cmd + left/right, or Home/End | Go to the start or end of the line |
+| Cmd + Backspace | Delete to the start of the line |
+| Cmd or Ctrl + up/down | Go to the start or end (to-do only) |
+| Shift + any of the arrows above | Select, to delete, replace or copy with Ctrl+C (to-do only) |
+
+Cmd only works in terminals that pass it on, such as kitty. macOS uses Ctrl with the arrows to switch desktops, unless
+you change that in its keyboard settings.
+
+## Session names
+
+Each AI session shows what it's about, without asking any AI. Claude Code and Copilot give their conversations a title,
+and kittmux uses it. Until there's one, and for Antigravity, it picks the most telling words of your first three prompts,
+in English or Spanish, so some names will be odd. Ctrl+B then `n` gives a session your own name; an empty one brings
+the automatic name back. Codex, shells, and Antigravity sessions that share a folder have no automatic name. It can be
+switched off in the settings.
 
 ## Workspaces
 
@@ -115,6 +143,9 @@ hides it.
   Antigravity. Antigravity doesn't say which conversation a session is in, so with two of them in one folder you
   see the plan of the one used last, unless you opened them from the history. Claude's plan also follows `/resume` and
   `/clear`. After those, Copilot may still show the earlier plan.
+- **Prompts:** what you asked in this session's conversation, the newest first. Open one to read it with its answer; left
+  and right go to older and newer ones. The session itself doesn't move. Works with Claude Code and Copilot. For
+  Antigravity it shows only your prompts, with the same limit as the plan when two share a folder.
 - **Usage:** how much of each tool's limits is used (not what's left). Copilot only records credits used on this computer, not your
   remaining allowance. Codex isn't supported yet. Read when you open it, when you press `r`, and every 5 minutes
   while it's open.
@@ -156,6 +187,40 @@ Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, ale
 Tokyo Night, Gruvbox, Nord), accent colour and the command key. Themes colour kittmux's own parts, not the programs
 inside it. Settings are kept in `settings.json`, in the folder listed under Security.
 
+### Themes
+
+Choose them in Settings, under **Colours**, or edit `settings.json` while kittmux is closed:
+
+```json
+{ "theme": "catppuccin-mocha", "accent": "purple" }
+```
+
+| Setting | Values |
+|---|---|
+| `theme` | `terminal` (your terminal's own colours), `catppuccin-mocha`, `tokyo-night`, `gruvbox`, `nord` |
+| `accent` | `theme` (the one that goes with it), `blue`, `purple`, `green`, `orange`, `pink`, `teal` |
+
+Keep any other lines the file has. A value that isn't in the table is ignored. The space around kittmux is your
+terminal's, so give it the same background: for Windows Terminal, see
+[above](#before-using-it-in-windows-terminal). Colours of your own aren't supported.
+
+### Kitty mode
+
+Also under **Colours**, and off by default. Adds meows, and cats where there's room to spare. They stay out of your
+sessions, your files and anything you copy.
+
+```
+ /\_/\
+( o.o )
+ > ^ <
+```
+
+## Updating
+
+kittmux never updates itself. After a `git pull`, or any change to its code, the last row offers to restart. Click it or
+press Ctrl+B then `U`. kittmux first checks that the new code loads, and asks if something would be stopped. Then your
+sessions open again as they do after quitting. If the new version needs other packages, it asks you to run `npm ci`.
+
 ## Status
 
 `● working`, `▲ waiting for you` (also makes a sound), `○ idle`, and `✓ done`, which means it finished
@@ -191,12 +256,14 @@ Closing kittmux stops everything in it. The next start reopens the same workspac
 - The side panel only writes the to-do, `TODO.md` in the session's folder, and only after you type in it. For the rest it
   only reads: it looks in the session's folder, and for plans and usage in the folders where the
   tools keep their own files. For daily activity it goes through their conversation logs and keeps only
-  dates and amounts. The history reads titles and first messages from the same logs, only to show them. To know which
+  dates and amounts. The history, session names and Prompts tab read titles,
+  prompts and answers from the same logs, only to show them. To know which
   conversation Claude is in, kittmux reads the small file Claude keeps for each running session. It never reads login
   details.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
-- Saves only settings (including any tool paths you set), workspace names, the layout, folders, tool names, conversation ids and how much each tool was
+- Saves only settings (including any tool paths you set), workspace names, the session names you type (not the automatic
+  ones), the layout, folders, tool names, conversation ids and how much each tool was
   used per day (`usage.json`), never what was on screen or in a conversation:
   `%LOCALAPPDATA%\kittmux` on Windows, `~/.local/state/kittmux` elsewhere.
 - Programs in a pane can copy to your clipboard, as they can in most terminals. They can't read it through kittmux.

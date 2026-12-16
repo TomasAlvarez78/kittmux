@@ -1,4 +1,6 @@
 node_modules/
+# Personal list, shown in kittmux's side panel
+/TODO.md
 *.tgz
 .DS_Store
 # Notes and scripts for one computer only
