@@ -65,7 +65,7 @@ const list = (folder) => {
 };
 
 /** One line of plain text for a title. */
-const tidy = (text) => (typeof text === 'string' ? text.slice(0, 500).replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 200) : '');
+export const tidy = (text) => (typeof text === 'string' ? text.slice(0, 500).replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 200) : '');
 
 const isFolder = (folder) => typeof folder === 'string' && path.isAbsolute(folder)
   && fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -126,17 +126,20 @@ export function claudeHistory() {
   });
 }
 
+/** A value of Copilot's workspace.yaml, which only has simple ones. */
+export function yamlValue(yaml, key) {
+  const text = new RegExp(`^${key}: *(.+?) *$`, 'm').exec(yaml)?.[1] ?? '';
+  if (text.startsWith('"')) return JSON.parse(text);
+  return text.startsWith('\'') ? text.slice(1, -1).replaceAll('\'\'', '\'') : text;
+}
+
 export function copilotHistory() {
   const home = process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');
   const sessions = path.join(home, 'session-state');
   return newest(list(sessions).map((n) => path.join(sessions, n, 'events.jsonl')), (file) => {
     const folder = path.dirname(file);
     const about = fs.readFileSync(path.join(folder, 'workspace.yaml'), 'utf8');
-    const value = (key) => {
-      const text = new RegExp(`^${key}: *(.+?) *$`, 'm').exec(about)?.[1] ?? '';
-      if (text.startsWith('"')) return JSON.parse(text);
-      return text.startsWith('\'') ? text.slice(1, -1).replaceAll('\'\'', '\'') : text;
-    };
+    const value = (key) => yamlValue(about, key);
     const asked = parse(ends(file).head, '"user.message"').find((o) => o.type === 'user.message')?.data?.content;
     if (!asked) return null; // Nothing was said in it.
     return { id: path.basename(folder), cwd: value('cwd'), title: tidy(value('name')) || tidy(asked) };

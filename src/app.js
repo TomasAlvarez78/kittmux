@@ -23,9 +23,10 @@ import { Workspace } from './workspace.js';
 const FRAME = 16;
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
+const TOPICS_EVERY = 2000; // How often conversations are looked at for what they're about.
 const TIMES_EVERY = 30_000; // How often the times in the waiting list are brought up to date.
 const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
-const PANEL_KEYS = { f: 'files', p: 'plan', u: 'usage' };
+const PANEL_KEYS = { f: 'files', p: 'plan', m: 'prompts', u: 'usage' };
 const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
 };
@@ -43,6 +44,7 @@ export class App {
   #lastClick = { time: 0 };
   #resizeTimer = null;
   #timesTimer = null;
+  #topicsTimer = null;
   #panelWidth = null; // While its edge is being dragged.
   #note = '';
   #noteTimer = null;
@@ -111,11 +113,13 @@ export class App {
       else if (!this.#active.panes.size) this.#pick();
       this.#draw();
       this.#timesTimer = setInterval(() => this.#sidebarWidth && this.settings.get('waitingList') && this.#draw(), TIMES_EVERY);
+      this.#topicsTimer = setInterval(() => this.#findTopics() && this.#draw(), TOPICS_EVERY);
       await this.#done.promise;
     } finally {
       const unsaved = this.panel.finish();
       stopUsage();
       clearInterval(this.#timesTimer);
+      clearInterval(this.#topicsTimer);
       clearTimeout(this.#frameTimer);
       clearTimeout(this.#noteTimer);
       clearTimeout(this.#resizeTimer);
@@ -202,6 +206,24 @@ export class App {
         this.#save();
       },
     });
+  }
+
+  #renameSession(pane) {
+    this.#dialog = new WorkspaceForm({
+      title: `Name this ${pane.name} session`,
+      name: pane.label,
+      hint: 'Enter to save · Empty for the automatic name · Esc to cancel',
+      onDone: (name) => {
+        pane.label = name;
+        this.#save();
+      },
+    });
+  }
+
+  /** Names the sessions by what they're about. Returns whether a name changed. */
+  #findTopics() {
+    const on = this.settings.get('topics');
+    return this.#allPanes().map((pane) => pane.findTopic(on, this.#isShared(pane))).includes(true);
   }
 
   #closeWorkspace(ws) {
@@ -703,6 +725,7 @@ export class App {
       else this.panel.move(direction);
     } else if (!pane) return;
     else if (raw === this.settings.get('prefix')) pane.write(raw);
+    else if (key === 'n') this.#renameSession(pane);
     else if (key === 'v') this.#pick('row');
     else if (key === '-') this.#pick('col');
     else if (key === 'x') this.#askClose(pane);
@@ -757,6 +780,7 @@ export class App {
     if (key === 'usageTab' && this.panel.tab === 'usage') this.#closePanel();
     if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
     if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
+    if (key === 'topics') this.#findTopics();
     if (SETTINGS[key].type === 'file') setToolPaths(this.settings.toolPaths());
     if (key === 'theme' || key === 'accent') this.#setTheme();
     if (key === 'sidebar' || key === 'sidebarWidth' || key === 'panelWidth') this.#arrange();
@@ -943,6 +967,8 @@ export class App {
     const right = rect.x + rect.w;
     for (let x = rect.x; x < right; x++) grid.set(x, rect.y, '─', on ? t.accent : t.border);
     let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, on ? t.strongAccent : t.text, rect.w);
+    const room = right - x - label.length - 5; // The status is worth more than the topic.
+    if (pane.title !== pane.name && room > 8) x = grid.text(x, rect.y, `· ${fit(pane.title, room - 3)} `, on ? t.strong : t.text);
     x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, t[style], Math.max(0, right - x));
     if (pane.scroll) x = grid.text(x, rect.y, `↑${pane.scroll} `, t.note, Math.max(0, right - x));
     if (right - x > 6) grid.text(x, rect.y, `${fit(pane.cwd, right - x - 1, true)} `, t.dim);

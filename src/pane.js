@@ -5,7 +5,10 @@ import { EventEmitter } from 'node:events';
 import { findAgent } from './agents/index.js';
 import { detect } from './detect.js';
 import { resolveShell } from './launch.js';
+import { nameFrom } from './names.js';
 import { Session } from './session.js';
+import { cleanName } from './state.js';
+import { Talk } from './talk.js';
 import { resolveTool } from './tools.js';
 
 const CHECK_DELAY = 150; // Wait for a burst of output to settle before reading the screen.
@@ -25,13 +28,16 @@ export class Pane extends EventEmitter {
   #top = null;
   #started = 0;
 
-  constructor({ id, agent = null, cwd, conversation = null, exact = false }) {
+  constructor({ id, agent = null, cwd, conversation = null, exact = false, label = '' }) {
     super();
     this.id = id;
     this.agent = agent && findAgent(agent);
     this.cwd = cwd;
     this.conversation = conversation;
     this.exact = exact === true; // Chosen from the history, so it's the tool's own id.
+    this.label = typeof label === 'string' ? cleanName(label) : ''; // The name the user gave it.
+    this.topic = ''; // The name kittmux gave it. Not saved, because it comes from the conversation.
+    this.talk = new Talk();
     this.session = null;
     this.since = 0; // When its conversation started, or 0 if it continues an older one.
     this.status = this.agent ? 'unknown' : 'shell';
@@ -46,12 +52,30 @@ export class Pane extends EventEmitter {
     return this.agent?.name ?? 'Shell';
   }
 
+  /** What it's called on screen: its name, what it's about or the tool. */
+  get title() {
+    return this.label || this.topic || this.name;
+  }
+
+  /** Finds out what its conversation is about, or forgets it with `on` false. Returns whether that changed. */
+  findTopic(on, shared) {
+    const before = this.topic;
+    // With two Antigravity sessions in one folder, there's no telling which conversation is whose.
+    if (!on || !this.agent?.talk || (shared && !this.exact && this.agent.sharedHint)) this.topic = '';
+    else if (this.session) {
+      this.follow();
+      this.talk.refresh(this);
+      this.topic = this.talk.title || nameFrom(this.talk.prompts.map((p) => p.text));
+    }
+    return this.topic !== before;
+  }
+
   get folder() {
     return path.basename(this.cwd) || this.cwd;
   }
 
   saved() {
-    return { id: this.id, agent: this.agent?.id ?? null, cwd: this.cwd, conversation: this.conversation, ...(this.exact && { exact: true }) };
+    return { id: this.id, agent: this.agent?.id ?? null, cwd: this.cwd, conversation: this.conversation, ...(this.exact && { exact: true }), ...(this.label && { label: this.label }) };
   }
 
   /** Starts the program. With `resume`, continues the saved conversation where possible. */

@@ -81,6 +81,11 @@ echo run >> "${dir}/agy-runs"
       assert.ok(y >= 0, `No "${text}" in:\n${s.screen()}`);
       return [lines[y].indexOf(text) + 1, y + 1];
     };
+    // Moves down a list until a row is the chosen one.
+    s.choose = async (label) => {
+      for (let i = 0; i < 40 && !s.screen().includes(`❯ ${label}`); i++) await s.keys('j');
+      assert.ok(s.screen().includes(`❯ ${label}`), `${label} isn't in the list`);
+    };
     s.mouse = (code, [x, y], up = false) => s.keys(`\x1b[<${code};${x};${y}${up ? 'm' : 'M'}`);
     s.click = async (where) => {
       const at = typeof where === 'string' ? s.at(where) : where;
@@ -511,7 +516,7 @@ test('the to-do saves itself in the folder of the session', unix, async () => {
   await s.keys('echo it-$((1+1))\r');
   await s.sees(/it-2/);
   // It's under the files, and each gets its own keys.
-  await s.sees(/Files +Plan +Usage[^]*── TODO\.md · Saved ─+ × ─/);
+  await s.sees(/Files +Plan +Prompts +Usage[^]*── TODO\.md · Saved ─+ × ─/);
   await s.click('Files');
   await s.keys('j', '\x02', 'j', 'Z', '\t', 'k', '\x1b');
   await sleep(100);
@@ -580,6 +585,41 @@ test('editing keys work in shells and text boxes, and full-screen programs get t
   await s.keys('\x02', 'N', ...'my name', '\x1b[1;3D', ...'good ', '\x1b[1;9D', ...'A ', '\x1b[1;9C', ...'!');
   await s.sees(/A my good name!/);
   await s.keys('\x1b');
+  await s.quits();
+});
+
+test('sessions are named by what they are about, unless the user names them', unix, async () => {
+  const { dir, open } = setup();
+  const proj = fs.realpathSync(path.join(dir, 'proj'));
+  let s = open('claude');
+  await s.sees(/args: --session-id/);
+  const { conversation } = s.saved().workspaces[0].panes[0];
+  const logs = path.join(dir, '.claude', 'projects', proj.replace(/[^a-zA-Z0-9]/g, '-'));
+  const log = path.join(logs, `${conversation}.jsonl`);
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(log, `${JSON.stringify({ type: 'user', cwd: proj, message: { content: 'can you look at the parser of config.yaml please' } })}\n`);
+  await s.sees(/│ 1 Claude Code · Parser config\.yaml ○ idle[^]*▎1 +○ Parser config\.yaml[^]*idle Claude · proj/);
+  fs.appendFileSync(log, `${JSON.stringify({ type: 'ai-title', aiTitle: 'Fix the parser' })}\n`);
+  await s.sees(/Claude Code · Fix the parser/);
+  fs.appendFileSync(log, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'It is **fine**.' }] } })}\n`);
+  await s.keys('\x02', 'm', '\r');
+  await s.sees(/Files +Plan +Prompts +Usage[^]*‹ 1 of 1[^]*can you look at the[^]*It is fine\./);
+  await s.keys('\x02', 'm');
+  await s.keys('\x02', 'n', ...'mine', '\r');
+  await s.sees(/▎1 +○ mine/);
+  await s.quits();
+  const state = fs.readFileSync(path.join(dir, 'state', 'state.json'), 'utf8');
+  assert.match(state, /"label": ?"mine"/);
+  assert.doesNotMatch(state, /arser/);
+  fs.writeFileSync(path.join(dir, conversation), '');
+  s = open();
+  await s.sees(/Claude Code · mine/);
+  await s.keys('\x02', 'n', '\x15', '\r');
+  await s.sees(/Claude Code · Fix the parser/);
+  await s.click('⚙ Settings');
+  await s.click('Name sessions by topic');
+  await s.keys('\x1b');
+  await s.sees(/▎1 +○ Claude Code/);
   await s.quits();
 });
 
@@ -737,7 +777,7 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   tool('odd place', 'odd-one');
   await s.keys('\x02', 's');
   await s.sees(/Settings ─/);
-  await s.keys(...Array(17).fill('j'));
+  await s.choose('Codex CLI');
   await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
   await s.keys('\r');
   await s.sees(/Where is Codex CLI\?[^]*Found .*codex/);
@@ -759,7 +799,8 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   await s.sees(/odd-one/);
   await s.keys('\x02', 's');
   await s.sees(/Settings ─/);
-  await s.keys(...Array(17).fill('j'), '\r', '\x15');
+  await s.choose('Codex CLI');
+  await s.keys('\r', '\x15');
   await s.sees(/Where is Codex CLI/);
   await s.keys('\r');
   await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
@@ -827,9 +868,10 @@ test('everything clickable works', unix, async () => {
   await s.sees(/Settings ─/);
   await s.click('Show the sidebar');
   await s.sees(/Show the sidebar +‹ Off ›/);
+  await s.choose('Theme');
   await s.click('‹ Terminal');
   await s.sees(/Theme +‹ Nord ›/);
-  await s.keys('j', 'j', 'j');
+  await s.choose('See all keys');
   await s.click('See all keys');
   await s.sees(/Press Ctrl\+B, then/);
   await s.click([5, 5]);
@@ -1011,7 +1053,8 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(19).fill('j'), 'l');
+  await s.choose('Theme');
+  await s.keys('l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

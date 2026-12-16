@@ -4,13 +4,13 @@ import path from 'node:path';
 
 const MAX_READ = 4 * 1024 * 1024; // How much of the end of a long log is searched.
 
-/** The text of a file from a position on, skipping what's more than MAX_READ from the end. */
-function readFrom(file, position) {
+/** The text of a file from a position on, skipping what's more than `most` from the end. */
+export function readFrom(file, position, most = MAX_READ) {
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const { size } = fs.fstatSync(fd);
-    const start = Math.max(position <= size ? position : 0, size - MAX_READ);
+    const start = Math.max(position <= size ? position : 0, size - most);
     const data = Buffer.alloc(Math.max(0, size - start));
     fs.readSync(fd, data, 0, data.length, start);
     return { text: data.toString('utf8'), size };
@@ -75,10 +75,12 @@ export function copilotPlans({ conversation }) {
 }
 
 /**
- * Antigravity keeps plans by conversation, but kittmux isn't told which one a session is in.
- * Its history says which was used last in a folder, since the session started if it's a new one.
+ * kittmux isn't told which conversation an Antigravity session is in, unless it was chosen from the
+ * history (`exact`). Its own history says which was used last in a folder, since the session
+ * started if it's a new one.
  */
-export function antigravityPlans({ cwd, since, shared }) {
+export function antigravityConversation({ conversation, exact, cwd, since }) {
+  if (exact) return conversation;
   const home = path.join(os.homedir(), '.gemini', 'antigravity-cli');
   const lines = readFrom(path.join(home, 'history.jsonl'), 0)?.text.split('\n') ?? [];
   let id = null;
@@ -88,8 +90,15 @@ export function antigravityPlans({ cwd, since, shared }) {
       if (entry.workspace === cwd && entry.timestamp >= since && /^[0-9a-f-]{36}$/.test(entry.conversationId)) id = entry.conversationId;
     } catch { /* Cut off, or still being written. */ }
   }
+  return id;
+}
+
+/** Antigravity keeps plans by conversation. */
+export function antigravityPlans(session) {
+  const id = antigravityConversation(session);
+  const home = path.join(os.homedir(), '.gemini', 'antigravity-cli');
   return {
     plans: id ? markdownIn(path.join(home, 'brain', id), (n) => /plan/i.test(n)) : [],
-    note: shared && id ? 'Two Antigravity sessions share this folder, so this is the one used last' : '',
+    note: session.shared && !session.exact && id ? 'Two Antigravity sessions share this folder, so this is the one used last' : '',
   };
 }

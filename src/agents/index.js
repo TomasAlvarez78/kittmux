@@ -3,6 +3,7 @@ import {
   antigravityHistory, claudeCurrent, claudeHistory, copilotHistory,
 } from '../history.js';
 import { antigravityPlans, claudePlans, copilotPlans } from '../plans.js';
+import { antigravityTalk, claudeTalk, copilotTalk } from '../talk.js';
 import { antigravityUsage, claudeUsage, copilotUsage } from '../usage.js';
 import antigravity from './rules/antigravity.js';
 import claude from './rules/claude.js';
@@ -25,6 +26,7 @@ const copilotWrapped = {
  *   resume(id, shared, exact)  arguments to continue one; `shared` means another pane has the
  *                         same tool and folder, so "latest conversation" would be ambiguous;
  *                         `exact` means `id` is surely the tool's own id for it
+ *   talk(session)         where what was said in a conversation is, and how to read it (see talk.js)
  *   history()             its recent conversations (see history.js)
  *   current(pid, since)   the conversation a running one is in now, or null if it isn't known
  *   help, expects         let doctor confirm the installed version has those flags
@@ -35,8 +37,8 @@ const copilotWrapped = {
  */
 export const agents = [
   {
-    id: 'claude', name: 'Claude Code', command: 'claude', rules: claude,
-    newline: '\n',
+    id: 'claude', name: 'Claude Code', short: 'Claude', command: 'claude', rules: claude,
+    newline: '\n', talk: claudeTalk,
     start: (id) => ['--session-id', id],
     resume: (id) => ['--resume', id],
     current: claudeCurrent, history: claudeHistory,
@@ -44,8 +46,8 @@ export const agents = [
     plans: claudePlans, usage: claudeUsage, daily: claudeDaily, unit: 'tokens',
   },
   {
-    id: 'copilot', name: 'Copilot CLI', command: 'copilot', rules: [...copilot, copilotWrapped],
-    newline: '\n',
+    id: 'copilot', name: 'Copilot CLI', short: 'Copilot', command: 'copilot', rules: [...copilot, copilotWrapped],
+    newline: '\n', talk: copilotTalk,
     start: (id) => ['--session-id', id],
     resume: (id) => ['--session-id', id],
     history: copilotHistory,
@@ -53,15 +55,15 @@ export const agents = [
     plans: copilotPlans, usage: copilotUsage, daily: copilotDaily, unit: 'credits',
   },
   {
-    id: 'codex', name: 'Codex CLI', command: 'codex', rules: codex,
+    id: 'codex', name: 'Codex CLI', short: 'Codex', command: 'codex', rules: codex,
     newline: '\n',
     start: () => [],
     resume: (id, shared) => (shared ? ['resume'] : ['resume', '--last']),
     help: ['resume', '--help'], expects: ['--last'],
   },
   {
-    id: 'agy', alias: 'gemini', name: 'Antigravity', command: 'agy', rules: antigravity,
-    newline: '\n',
+    id: 'agy', alias: 'gemini', name: 'Antigravity', short: 'Antigravity', command: 'agy', rules: antigravity,
+    newline: '\n', talk: antigravityTalk,
     start: () => [],
     resume: (id, shared, exact) => {
       if (exact) return ['--conversation', id];

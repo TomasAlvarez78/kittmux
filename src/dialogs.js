@@ -298,8 +298,9 @@ export class Picker {
 
 /** Asks for a workspace's name and, when `cwd` is given, its folder. */
 export class WorkspaceForm {
-  constructor({ title, name = '', cwd = null, onDone }) {
+  constructor({ title, name = '', cwd = null, hint = '', onDone }) {
     this.title = title;
+    this.hint = hint; // What an empty name does, if it's allowed.
     this.name = new TextField(name);
     this.folder = cwd === null ? null : new FolderField(cwd);
     this.onDone = onDone;
@@ -315,7 +316,7 @@ export class WorkspaceForm {
       if (this.step === 'name') return true;
       this.step = 'name';
     } else if (key !== 'enter') this[this.step].input(token);
-    else if (!cleanName(this.name.value)) this.error = 'Type a name first';
+    else if (!cleanName(this.name.value) && !this.hint) this.error = 'Type a name first';
     else if (this.step === 'name' && this.folder) this.step = 'folder';
     else if (this.folder && !isFolder(this.folder.folder)) this.error = 'That folder doesn\'t exist';
     else {
@@ -339,7 +340,7 @@ export class WorkspaceForm {
     }
     const { x, y, w } = box(grid, t, this.title, 70, 6);
     this.name.draw(grid, t, x, y + 1, w);
-    const hint = 'Type a name · Enter to continue · Esc to cancel';
+    const hint = this.hint || 'Type a name · Enter to continue · Esc to cancel';
     grid.text(x, y + 3, this.error || hint, this.error ? t.error : t.dim, w);
   }
 }
@@ -417,6 +418,7 @@ export class Confirm {
 const KEYS = [
   ['c', 'new session'],
   ['H', 'history: resume an earlier conversation'],
+  ['n', 'name this session'],
   ['v  -', 'split: new session to the right, or below'],
   ['h j k l, arrows', 'move between panes'],
   ['1 to 9', 'go to a session'],
@@ -427,6 +429,7 @@ const KEYS = [
   ['w', 'choose a workspace'],
   ['N  W  D', 'new, rename or close a workspace'],
   ['f  p  u', 'files, plan or usage, in the side panel'],
+  ['m', 'my prompts in this session, with their answers'],
   ['t', 'show or hide the to-do under them'],
   ['b', 'show or hide the sidebar'],
   ['x', 'close the current pane'],
@@ -438,8 +441,8 @@ const KEYS = [
 const MENU = [
   ['c', 'new session'], ['o', 'next that needs you'], ['v', 'split to the right'], ['-', 'split below'],
   ['1-9', 'go to a session', null], ['hjkl', 'move between panes', null], ['w', 'workspaces'], ['z', 'zoom'],
-  ['f', 'files'], ['p', 'plan'], ['t', 'to-do'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
-  ['H', 'history'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['?', 'all keys'],
+  ['f', 'files'], ['p', 'plan'], ['m', 'my prompts'], ['t', 'to-do'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
+  ['H', 'history'], ['n', 'name this session'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['?', 'all keys'],
 ];
 
 /** Shows the keys that can follow the command key, above the last row. As many as fit, and each can be clicked. */

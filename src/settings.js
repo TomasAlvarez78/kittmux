@@ -15,6 +15,7 @@ export const SETTINGS = {
   sidebarWidth: { section: 'Sidebar', label: 'Width', ...number(25, 20, 40) },
   waitingList: { section: 'Sidebar', label: 'Show the waiting list', ...bool(true) },
   keyReminder: { section: 'Sidebar', label: 'Show the key reminder', ...bool(true) },
+  topics: { section: 'Sidebar', label: 'Name sessions by topic', ...bool(true) },
   panelWidth: { section: 'Side panel', label: 'Width', ...number(46, 24, 160) },
   usageTab: { section: 'Side panel', label: 'Show the Usage tab', ...bool(true) },
   note: { section: 'Side panel', label: 'Show the to-do note', ...bool(true) },

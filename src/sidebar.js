@@ -1,4 +1,4 @@
-import { textWidth } from './render.js';
+import { fit, textWidth } from './render.js';
 
 /** Status icon, label and the name of its style in the theme. */
 export const STATUS = {
@@ -86,7 +86,7 @@ function drawWaiting(grid, t, { y, rows, width, list, now }) {
     const twin = [...workspace.panes.values()].some((p) => p !== pane && p.agent === pane.agent);
     const place = twin ? `${workspace.name} #${workspace.order.indexOf(pane.id) + 1}` : workspace.name;
     grid.text(1, row, icon, t[style]);
-    grid.text(3, row, double ? pane.name : `${pane.name} · ${place}`, t.text, timeAt - 4);
+    grid.text(3, row, double ? pane.title : `${pane.title} · ${place}`, t.text, timeAt - 4);
     grid.text(timeAt, row, time, t[style]);
     if (double) {
       const at = grid.text(3, row + 1, pane.status, t[style], width - 3);
@@ -160,8 +160,9 @@ export function drawSidebar(grid, {
     }
     line(y, 1, `${first + i + 1}`, on ? t.strongAccent : t.dim);
     line(y, 4, icon, t[style]);
-    line(y, 6, pane.name, on ? t.strong : t.text);
-    const end = label ? line(y + 1, 6, `${label} `, t[style]) : 6;
+    line(y, 6, fit(pane.title, inner - 6), on ? t.strong : t.text);
+    let end = label ? line(y + 1, 6, `${label} `, t[style]) : 6;
+    if (pane.title !== pane.name) end = line(y + 1, end, `${pane.agent?.short ?? pane.name} · `, t.dim);
     if (inner - end > 3) line(y + 1, end, pane.folder, t.dim);
     y += 2;
   });
