@@ -128,7 +128,7 @@ export class App {
       } catch { /* The terminal window has gone. */ }
       stdin.pause();
       stdout.write(LEAVE);
-      for (const file of unsaved) stdout.write(`A to-do couldn't be saved in its folder. It's in ${file}\r\n`);
+      for (const message of unsaved) stdout.write(`${message.replace(/\n/g, '\r\n')}\r\n`);
     }
     if (this.#crash) throw this.#crash;
   }

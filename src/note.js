@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readText, stampOf } from './files.js';
@@ -66,7 +67,10 @@ export class Note {
       if (!this.error && text.length > MAX_SIZE) this.error = 'This file is too long to edit here';
       if (!this.error) {
         // Anything that wouldn't be written back the same is left alone.
-        const data = fs.readFileSync(this.file);
+        let data = Buffer.alloc(0);
+        try {
+          data = fs.readFileSync(this.file);
+        } catch { /* Just deleted. The next look at it will notice. */ }
         if (data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) this.bom = '﻿';
         if (!Buffer.from(this.bom + text).equals(data)) this.error = 'This file isn\'t UTF-8 text, so it can\'t be edited here';
       }
@@ -107,14 +111,20 @@ export class Note {
     }
   }
 
-  /** Saves when kittmux is closing. Text that can't go in the file goes to `folder`; returns that file. */
+  /** Saves when kittmux is closing. Text that can't go in the file goes to `folder`. Returns what to tell the user, or null. */
   finish(folder) {
     this.save();
     if (!this.dirty || !this.text.trim()) return null;
-    const file = path.join(folder, `unsaved-todo-${Date.now()}.md`);
-    fs.writeFileSync(file, this.text, { mode: 0o600 });
+    const file = path.join(folder, `unsaved-todo-${randomUUID().slice(0, 8)}.md`);
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(file, this.text, { mode: 0o600, flag: 'wx' });
+    } catch (error) {
+      // Nowhere to put it, so at least it's on screen to copy.
+      return `The to-do of ${this.folder} couldn't be saved (${error.code}). This is its text:\n${this.text}`;
+    }
     this.dirty = false;
-    return file;
+    return `The to-do of ${this.folder} couldn't be saved there. It's in ${file}`;
   }
 
   /** Ends a conflict with the text on screen, or with the file's. */

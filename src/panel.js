@@ -522,7 +522,7 @@ export class Panel {
     this.leave();
   }
 
-  /** Saves every to-do for the last time. Returns the files with text that couldn't go where it belongs. */
+  /** Saves every to-do for the last time. Returns what to tell the user about those that couldn't. */
   finish() {
     this.close();
     return [...this.#notes.values()].map((note) => note.finish(this.store.dir)).filter(Boolean);

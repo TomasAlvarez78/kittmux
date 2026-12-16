@@ -114,7 +114,8 @@ test('text that cannot be saved is kept elsewhere on closing', () => {
   const { file, note, keys } = make('x');
   keys('y');
   fs.writeFileSync(file, 'other');
-  const kept = note.finish(state);
+  const rescued = (n) => /It's in (.*)$/.exec(n.finish(state))[1];
+  const kept = rescued(note);
   assert.equal(path.dirname(kept), state);
   assert.equal(fs.readFileSync(kept, 'utf8'), 'yx');
   assert.equal(fs.readFileSync(file, 'utf8'), 'other');
@@ -123,7 +124,17 @@ test('text that cannot be saved is kept elsewhere on closing', () => {
   fs.rmSync(gone.dir, { recursive: true });
   gone.note.save();
   assert.match(gone.note.state, /the folder is gone/);
-  assert.equal(fs.readFileSync(gone.note.finish(state), 'utf8'), 'z');
+  assert.equal(fs.readFileSync(rescued(gone.note), 'utf8'), 'z');
+  // Several at once don't replace each other, and a folder that can't be used isn't the end.
+  const many = Array.from({ length: 20 }, (_, i) => {
+    const c = make('x');
+    c.keys(String(i % 10));
+    fs.rmSync(c.dir, { recursive: true });
+    return c.note;
+  });
+  const last = many.pop();
+  assert.equal(new Set(many.map(rescued)).size, 19);
+  assert.match(last.finish(path.join(file, 'not-a-folder')), /couldn't be saved \(\w+\)\. This is its text:\n9x$/);
   assert.equal(make('x').note.finish(state), null);
 });
 
