@@ -35,6 +35,8 @@ while read -r line; do
     later) printf '\\033]0;\\342\\240\\202 busy\\007'; sleep 2; printf '\\033]0;\\342\\234\\263 ready\\007' ;;
     askl) printf '\\033]0;\\342\\240\\202 busy\\007'; sleep 2; printf '\\033]0;x\\007 enter to confirm - esc to cancel\\n' ;;
     fail) echo broken; exit 9 ;;
+    switch*) mkdir -p "$HOME/.claude/sessions"; : > "${dir}/\${line#* }"
+      echo "{\\"pid\\":$$,\\"sessionId\\":\\"\${line#* }\\",\\"startedAt\\":$(date +%s)000}" > "$HOME/.claude/sessions/$$.json"; echo switched ;;
   esac
 done
 `, { mode: 0o755 });
@@ -407,6 +409,25 @@ test('the plan panel follows the session and its changes', unix, async () => {
   await s.sees(/This isn't an AI session/);
   await s.click('1  ');
   await s.sees(/Better step/);
+  await s.quits();
+});
+
+test('after changing conversation inside Claude, its plan and a restart follow', unix, async () => {
+  const { dir, open } = setup();
+  const other = '12345678-aaaa-bbbb-cccc-1234567890ab';
+  const plans = path.join(dir, '.claude', 'plans');
+  fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(path.join(plans, `x-of-${other}.md`), '# The other plan\n');
+  let s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('\x02', 'p');
+  await s.sees(/No plan in this session/);
+  await s.keys('\x1b', `switch ${other}\r`);
+  await s.sees(/switched[^]*The other plan|The other plan[^]*switched/);
+  assert.equal(s.saved().workspaces[0].panes[0].conversation, other);
+  await s.quits();
+  s = open();
+  await s.sees(new RegExp(`args: --resume ${other.slice(0, 8)}`));
   await s.quits();
 });
 

@@ -186,6 +186,7 @@ class Plan {
   }
 
   refresh() {
+    this.pane?.follow();
     const { agent, conversation, cwd, since } = this.pane ?? {};
     const before = `${this.file} ${this.stamp} ${this.plans.length} ${this.note}`;
     const { plans, note = '' } = agent?.plans && conversation

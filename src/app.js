@@ -132,6 +132,7 @@ export class App {
   /** Saves the layout, then stops every session. */
   quit() {
     this.#quitting ??= (async () => {
+      for (const pane of this.#allPanes()) pane.follow();
       this.#save();
       await Promise.allSettled(this.#allPanes().map((p) => p.close()));
       this.#done.resolve();
@@ -224,6 +225,7 @@ export class App {
       this.#say(`${pane.name}: nothing to resume, so a new conversation was started`);
       this.#save();
     });
+    pane.on('switched', () => this.#save());
     pane.on('finished', () => this.#remove(ws, pane));
   }
 

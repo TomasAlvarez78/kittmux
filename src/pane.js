@@ -15,13 +15,15 @@ const QUICK_EXIT = 15_000; // A resume that fails within this time falls back to
 /**
  * One pane: what it runs, where, and how it's doing. Emits 'change' when it needs
  * redrawing, 'waiting' and 'done' on those status changes, 'finished' when its program
- * ended normally, 'restarted' after a failed resume, and 'clipboard'.
+ * ended normally, 'restarted' after a failed resume, 'switched' when the user changed to
+ * another conversation inside it, and 'clipboard'.
  */
 export class Pane extends EventEmitter {
   #timer = null;
   #idleSince = null;
   #prompted = false;
   #top = null;
+  #started = 0;
 
   constructor({ id, agent = null, cwd, conversation = null }) {
     super();
@@ -65,8 +67,8 @@ export class Pane extends EventEmitter {
         throw new Error(`Folder not found: ${this.cwd}`);
       }
       const command = this.#command(resume, shared);
+      const started = this.#started = Date.now();
       const session = new Session({ ...command, cwd: this.cwd, cols, rows, colors });
-      const started = Date.now();
       this.session = session;
       session.on('output', () => {
         this.#keepPlace();
@@ -95,6 +97,17 @@ export class Pane extends EventEmitter {
     const command = resolveTool(this.agent.command, args);
     if (!command) throw new Error(`${this.name} wasn't found. If it's installed, set where it is in Settings`);
     return command;
+  }
+
+  /** Notices when the user changed to another conversation, for example with /resume or /clear. */
+  follow() {
+    const { session } = this;
+    if (!this.agent?.current || !session || session.exitCode !== null) return;
+    const id = this.agent.current(session.pty.pid, this.#started);
+    if (!id || id === this.conversation) return;
+    this.conversation = id;
+    this.since = 0;
+    this.emit('switched');
   }
 
   #ended(code, resumeFailed) {
@@ -175,6 +188,7 @@ export class Pane extends EventEmitter {
   #check() {
     const { session } = this;
     if (!session || session.exitCode !== null) return;
+    this.follow();
     const { state } = detect(this.agent.rules, {
       screen: session.screen(), title: session.title, progress: session.progress,
     });

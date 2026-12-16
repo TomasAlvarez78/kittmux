@@ -1,4 +1,5 @@
 import { antigravityDaily, claudeDaily, copilotDaily } from '../activity.js';
+import { claudeCurrent } from '../history.js';
 import { antigravityPlans, claudePlans, copilotPlans } from '../plans.js';
 import { antigravityUsage, claudeUsage, copilotUsage } from '../usage.js';
 import antigravity from './rules/antigravity.js';
@@ -21,6 +22,7 @@ const copilotWrapped = {
  *   start(id)             arguments for a new conversation
  *   resume(id, shared)    arguments to continue one; `shared` means another pane has the
  *                         same tool and folder, so "latest conversation" would be ambiguous
+ *   current(pid, since)   the conversation a running one is in now, or null if it isn't known
  *   help, expects         let doctor confirm the installed version has those flags
  *   plans(session)        finds its plans: { plans: [{ file, changed }], note }, newest first
  *   usage()               reads how much of its limits was used (see usage.js)
@@ -31,6 +33,7 @@ export const agents = [
     id: 'claude', name: 'Claude Code', command: 'claude', rules: claude,
     start: (id) => ['--session-id', id],
     resume: (id) => ['--resume', id],
+    current: claudeCurrent,
     help: ['--help'], expects: ['--session-id', '--resume'],
     plans: claudePlans, usage: claudeUsage, daily: claudeDaily, unit: 'tokens',
   },

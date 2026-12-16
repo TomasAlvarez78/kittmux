@@ -59,7 +59,7 @@ test('every tab stays inside its area at any size', () => {
   const panel = make({ 'a.md': '# T\n\n| a | b |\n|-|-|\n| c | d |', 'b.js': 'x\n'.repeat(50) });
   const plans = [1, 2].map((n) => ({ file: path.join(panel.target.cwd, 'a.md'), changed: n }));
   const agent = { name: 'Claude Code', plans: () => ({ plans, note: 'A note that is long enough to need several lines in a narrow panel' }) };
-  panel.follow({ ...panel.target, pane: { agent, conversation: 'x', cwd: '/', since: 0 } });
+  panel.follow({ ...panel.target, pane: { follow() {}, agent, conversation: 'x', cwd: '/', since: 0 } });
   const check = () => {
     for (let w = 1; w < 30; w++) {
       for (let h = 1; h < 16; h++) {
