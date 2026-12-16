@@ -30,6 +30,7 @@ export class Text {
   reset(lines) {
     this.#undo = [];
     this.#redo = [];
+    this.#lastEdit = { kind: '', time: 0 };
     this.lines = lines;
     this.anchor = null;
     this.#place(this.row, this.at);

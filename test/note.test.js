@@ -236,3 +236,14 @@ test('tabs count as they are shown, and a click starts another undo step', () =>
   two.keys('\x1a');
   assert.equal(two.note.text, '- [x] a\n- [ ] b');
 });
+
+test('the first change after the file is loaded again can be undone', () => {
+  const c = make('one');
+  c.keys('a');
+  c.note.save();
+  fs.writeFileSync(c.note.file, 'another text');
+  c.note.refresh();
+  assert.equal(c.note.text, 'another text');
+  c.keys('b', '\x1a');
+  assert.equal(c.note.text, 'another text');
+});
