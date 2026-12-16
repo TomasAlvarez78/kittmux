@@ -1,10 +1,10 @@
-import { antigravityDaily, claudeDaily, copilotDaily } from '../activity.js';
+import { antigravityDaily, claudeDaily, copilotDaily } from './shared/activity.js';
 import {
   antigravityHistory, claudeCurrent, claudeHistory, copilotCurrent, copilotHistory,
-} from '../history.js';
-import { antigravityPlans, claudePlans, copilotPlans } from '../plans.js';
-import { antigravityTalk, claudeTalk, copilotTalk } from '../talk.js';
-import { antigravityUsage, claudeUsage, copilotUsage } from '../usage.js';
+} from './shared/history.js';
+import { antigravityPlans, claudePlans, copilotPlans } from './shared/plans.js';
+import { antigravityTalk, claudeTalk, copilotTalk } from './shared/talk.js';
+import { antigravityUsage, claudeUsage, copilotUsage } from './shared/usage.js';
 import antigravity from './rules/antigravity.js';
 import claude from './rules/claude.js';
 import codex from './rules/codex.js';

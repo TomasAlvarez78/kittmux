@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findExecutable, resolveCommand, toSpawn } from '../src/launch.js';
+import { findExecutable, resolveCommand, toSpawn } from '../src/system/launch.js';
 
 const win = (files, env) => ({
   platform: 'win32',

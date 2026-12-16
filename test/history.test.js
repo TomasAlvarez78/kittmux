@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { antigravityHistory, claudeCurrent, claudeHistory, copilotCurrent, copilotHistory } from '../src/history.js';
+import { antigravityHistory, claudeCurrent, claudeHistory, copilotCurrent, copilotHistory } from '../src/agents/shared/history.js';
 import { findAgent } from '../src/agents/index.js';
 import { tempDir } from './temp.js';
 

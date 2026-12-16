@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Session } from '../src/session.js';
+import { Session } from '../src/terminal/session.js';
 
 const node = (script, options) => new Session({ file: process.execPath, args: ['-e', script], ...options });
 

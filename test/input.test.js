@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { InputParser, encode } from '../src/input.js';
+import { InputParser, encode } from '../src/terminal/input.js';
 
 const parse = (...chunks) => {
   const tokens = [];

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { drawCat, meow } from './cats.js';
-import { characters, editAction, step, wordStep } from './editing.js';
-import { readText, stampOf } from './files.js';
-import { fit, textWidth } from './render.js';
+import { drawCat, meow } from '../cats.js';
+import { characters, editAction, step, wordStep } from '../editing.js';
+import { readText, stampOf } from '../../system/files.js';
+import { fit, textWidth } from '../render.js';
 
 const SAVE_AFTER = 1000;
 const UNDO_STEPS = 200;

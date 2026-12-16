@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { Note } from '../src/note.js';
-import { Grid, textWidth } from '../src/render.js';
-import { createTheme } from '../src/theme.js';
+import { Note } from '../src/ui/note/index.js';
+import { Grid, textWidth } from '../src/ui/render.js';
+import { createTheme } from '../src/ui/theme.js';
 import { tempDir } from './temp.js';
 
 const t = createTheme('terminal').main;

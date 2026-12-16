@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { findAgent } from './agents/index.js';
-import { detect } from './detect.js';
-import { resolveShell } from './launch.js';
-import { nameFrom } from './names.js';
-import { Session } from './session.js';
+import { findAgent } from '../agents/index.js';
+import { detect } from '../terminal/detect.js';
+import { resolveShell } from '../system/launch.js';
+import { nameFrom } from '../agents/shared/names.js';
+import { Session } from '../terminal/session.js';
 import { cleanName } from './state.js';
-import { Talk } from './talk.js';
-import { resolveTool } from './tools.js';
+import { Talk } from '../agents/shared/talk.js';
+import { resolveTool } from '../system/tools.js';
 
 const CHECK_DELAY = 150; // Wait for a burst of output to settle before reading the screen.
 const IDLE_DELAY = 1000; // Spinners vanish between redraws, so idle must last this long.

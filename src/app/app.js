@@ -1,24 +1,24 @@
-import { agents } from './agents/index.js';
-import { Alerts } from './alert.js';
+import { agents } from '../agents/index.js';
+import { Alerts } from '../system/alert.js';
 import {
   Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
   drawKeyMenu,
-} from './dialogs.js';
-import { drawCat, meow, setKittyMode } from './cats.js';
-import { lineKey } from './editing.js';
-import { InputParser, encode, keyName } from './input.js';
-import { KEYS_OFF, KEYS_ON } from './keys.js';
+} from '../ui/dialogs/index.js';
+import { drawCat, meow, setKittyMode } from '../ui/cats.js';
+import { lineKey } from '../ui/editing.js';
+import { InputParser, encode, keyName } from '../terminal/input.js';
+import { KEYS_OFF, KEYS_ON } from '../terminal/keys.js';
 import * as layout from './layout.js';
-import { MOUSE_OFF, MOUSE_ON, encodeMouse } from './mouse.js';
-import { isWindows } from './platform.js';
-import { Panel } from './panel.js';
-import { Grid, diff, fit } from './render.js';
-import { Selection } from './selection.js';
-import { SETTINGS } from './settings.js';
-import { STATUS, drawSidebar, waitingSessions } from './sidebar.js';
-import { createTheme } from './theme.js';
-import { locateTool, setToolPaths } from './tools.js';
-import { stopUsage } from './usage.js';
+import { MOUSE_OFF, MOUSE_ON, encodeMouse } from '../terminal/mouse.js';
+import { isWindows } from '../system/platform.js';
+import { Panel } from '../ui/panel/index.js';
+import { Grid, diff, fit } from '../ui/render.js';
+import { Selection } from '../terminal/selection.js';
+import { SETTINGS } from '../system/settings.js';
+import { STATUS, drawSidebar, waitingSessions } from '../ui/sidebar.js';
+import { createTheme } from '../ui/theme.js';
+import { locateTool, setToolPaths } from '../system/tools.js';
+import { stopUsage } from '../agents/shared/usage.js';
 import { Workspace } from './workspace.js';
 import { Updates } from './update.js';
 

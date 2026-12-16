@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
-import { History, antigravityDaily, calendar, claudeDaily, copilotDaily, dayOf, lastDays, protobuf, showAmount } from '../src/activity.js';
+import { History, antigravityDaily, calendar, claudeDaily, copilotDaily, dayOf, lastDays, protobuf, showAmount } from '../src/agents/shared/activity.js';
 import { tempDir } from './temp.js';
 
 const home = tempDir();

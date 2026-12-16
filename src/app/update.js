@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const ROOT = path.join(import.meta.dirname, '..');
+const ROOT = path.join(import.meta.dirname, '..', '..');
 
 /** What kittmux exits with when it wants to be started again. */
 export const RESTART = 75;
@@ -75,7 +75,7 @@ export class Updates {
       if (missing) return 'The new version needs other packages. Run "npm ci" in kittmux\'s folder first';
     }
     // Loads everything without starting it.
-    const files = ['app', 'doctor', 'state', 'settings'].map((f) => pathToFileURL(path.join(this.root, 'src', `${f}.js`)).href);
+    const files = ['app/app', 'app/doctor', 'app/state', 'system/settings'].map((f) => pathToFileURL(path.join(this.root, 'src', `${f}.js`)).href);
     const code = `for (const f of ${JSON.stringify(files)}) await import(f);process.exit(0)`;
     const why = await this.#fails(['--check', path.join(this.root, 'bin', 'kittmux.js')])
       || await this.#fails(['--input-type=module', '-e', code]);

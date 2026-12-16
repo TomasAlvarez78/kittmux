@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findAgent } from './agents/index.js';
-import { CONVERSATION } from './history.js';
+import { findAgent } from '../agents/index.js';
+import { CONVERSATION } from '../agents/shared/history.js';
 import { leaves } from './layout.js';
-import { stateDir } from './platform.js';
+import { stateDir } from '../system/platform.js';
 
 const VERSION = 2;
 

@@ -23,16 +23,16 @@ async function main(args) {
     return 0;
   }
   if (args[0] === 'doctor') {
-    const { doctor, probeKeys } = await import('../src/doctor.js');
+    const { doctor, probeKeys } = await import('../src/app/doctor.js');
     return args.includes('--keys') ? probeKeys() : doctor();
   }
 
   const { findAgent } = await import('../src/agents/index.js');
-  const { App } = await import('../src/app.js');
-  const { Settings } = await import('../src/settings.js');
-  const { Store } = await import('../src/state.js');
-  const { setToolPaths } = await import('../src/tools.js');
-  const { RESTART } = await import('../src/update.js');
+  const { App } = await import('../src/app/app.js');
+  const { Settings } = await import('../src/system/settings.js');
+  const { Store } = await import('../src/app/state.js');
+  const { setToolPaths } = await import('../src/system/tools.js');
+  const { RESTART } = await import('../src/app/update.js');
   const fresh = args.includes('--fresh');
   const [open = null, ...extra] = args.filter((a) => a !== '--fresh');
   if (extra.length || (open && open !== 'shell' && !findAgent(open))) {
@@ -69,7 +69,7 @@ async function main(args) {
   return 0;
 }
 
-const RESTART_CODE = 75; // As in src/update.js, which may have just changed.
+const RESTART_CODE = 75; // As in src/app/update.js, which may have just changed.
 const PARENT = 'KITTMUX_PARENT';
 
 /** Runs kittmux in this same terminal with the code there is now, as often as it asks for it. */

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Session } from '../src/session.js';
+import { Session } from '../src/terminal/session.js';
 import { tempDir } from './temp.js';
 
 const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'kittmux.js');
@@ -637,7 +637,7 @@ test('it offers to restart when its code changes, and only if the new code works
   await s.sees(/already the newest/);
   const { conversation } = s.saved().workspaces[0].panes[0];
   fs.writeFileSync(path.join(dir, conversation), '');
-  const app = path.join(copy, 'src', 'app.js');
+  const app = path.join(copy, 'src', 'app', 'app.js');
   const good = fs.readFileSync(app, 'utf8');
   fs.writeFileSync(app, `${good}\nthis is a mistake`);
   await s.sees(/New version: click to restart/);

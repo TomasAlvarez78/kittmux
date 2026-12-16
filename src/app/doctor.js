@@ -1,14 +1,14 @@
 import os from 'node:os';
-import { agents } from './agents/index.js';
-import { resolveShell, toSpawn } from './launch.js';
-import { InputParser } from './input.js';
-import { KEYS_OFF, KEYS_ON } from './keys.js';
-import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
-import { isWindows, stateDir } from './platform.js';
-import { Session } from './session.js';
-import { Settings } from './settings.js';
+import { agents } from '../agents/index.js';
+import { resolveShell, toSpawn } from '../system/launch.js';
+import { InputParser } from '../terminal/input.js';
+import { KEYS_OFF, KEYS_ON } from '../terminal/keys.js';
+import { MOUSE_OFF, MOUSE_ON } from '../terminal/mouse.js';
+import { isWindows, stateDir } from '../system/platform.js';
+import { Session } from '../terminal/session.js';
+import { Settings } from '../system/settings.js';
 import { Store } from './state.js';
-import { locateTool, setToolPaths } from './tools.js';
+import { locateTool, setToolPaths } from '../system/tools.js';
 
 const sleep = (ms, value) => new Promise((resolve) => { setTimeout(resolve, ms, value); });
 

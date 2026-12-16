@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SettingsDialog, drawKeyMenu } from '../src/dialogs.js';
-import { Grid } from '../src/render.js';
-import { Settings } from '../src/settings.js';
-import { ago, drawSidebar, waitingSessions } from '../src/sidebar.js';
-import { createTheme } from '../src/theme.js';
+import { SettingsDialog, drawKeyMenu } from '../src/ui/dialogs/index.js';
+import { Grid } from '../src/ui/render.js';
+import { Settings } from '../src/system/settings.js';
+import { ago, drawSidebar, waitingSessions } from '../src/ui/sidebar.js';
+import { createTheme } from '../src/ui/theme.js';
 
-import { Workspace } from '../src/workspace.js';
+import { Workspace } from '../src/app/workspace.js';
 
 const draw = (cols, rows, prepare = () => {}) => {
   const settings = new Settings({ dir: '/nowhere', write() {} });

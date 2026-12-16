@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { copilotDaily, lastDays, showAmount } from './activity.js';
-import { resolveTool } from './tools.js';
+import { resolveTool } from '../../system/tools.js';
 
 const TIMEOUT = 20_000;
 const MAX_OUTPUT = 1024 * 1024;

@@ -2,15 +2,15 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   completeName, isFolder, listFolder, resolveFolder, showFolder, splitTyped,
-} from './files.js';
-import { keyName } from './input.js';
-import { fit, textWidth } from './render.js';
-import { SETTINGS } from './settings.js';
-import { ago } from './sidebar.js';
-import { drawCat, meow } from './cats.js';
-import { Line, editAction } from './editing.js';
-import { cleanName } from './state.js';
-import { locateTool, toolAt } from './tools.js';
+} from '../../system/files.js';
+import { keyName } from '../../terminal/input.js';
+import { fit, textWidth } from '../render.js';
+import { SETTINGS } from '../../system/settings.js';
+import { ago } from '../sidebar.js';
+import { drawCat, meow } from '../cats.js';
+import { Line, editAction } from '../editing.js';
+import { cleanName } from '../../app/state.js';
+import { locateTool, toolAt } from '../../system/tools.js';
 
 /**
  * Draws a centred box and returns where its content starts. Clicks outside it close the dialog.

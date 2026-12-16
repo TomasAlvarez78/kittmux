@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
-import { terminate } from './platform.js';
+import { terminate } from '../system/platform.js';
 
 // Loaded on first use so doctor can report a blocked or missing native addon.
 const require = createRequire(import.meta.url);
