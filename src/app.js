@@ -19,11 +19,13 @@ import { createTheme } from './theme.js';
 import { locateTool, setToolPaths } from './tools.js';
 import { stopUsage } from './usage.js';
 import { Workspace } from './workspace.js';
+import { Updates } from './update.js';
 
 const FRAME = 16;
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
 const TOPICS_EVERY = 2000; // How often conversations are looked at for what they're about.
+const UPDATES_EVERY = 3000; // How often kittmux's own code is looked at.
 const TIMES_EVERY = 30_000; // How often the times in the waiting list are brought up to date.
 const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
 const PANEL_KEYS = { f: 'files', p: 'plan', m: 'prompts', u: 'usage' };
@@ -45,6 +47,7 @@ export class App {
   #resizeTimer = null;
   #timesTimer = null;
   #topicsTimer = null;
+  #updatesTimer = null;
   #panelWidth = null; // While its edge is being dragged.
   #note = '';
   #noteTimer = null;
@@ -64,6 +67,8 @@ export class App {
     this.stdin = stdin;
     this.stdout = stdout;
     this.alerts = new Alerts(stdout);
+    this.updates = new Updates();
+    this.restart = false; // Whether to start again after it ends.
     this.panel = new Panel({ settings, store, onChange: () => this.#draw(), onCopy: (text) => this.#copyText(text) });
   }
 
@@ -114,12 +119,15 @@ export class App {
       this.#draw();
       this.#timesTimer = setInterval(() => this.#sidebarWidth && this.settings.get('waitingList') && this.#draw(), TIMES_EVERY);
       this.#topicsTimer = setInterval(() => this.#findTopics() && this.#draw(), TOPICS_EVERY);
+      // Without saving, a restart would lose the sessions.
+      if (this.store?.locked) this.#updatesTimer = setInterval(() => this.updates.look() && this.#draw(), UPDATES_EVERY);
       await this.#done.promise;
     } finally {
       const unsaved = this.panel.finish();
       stopUsage();
       clearInterval(this.#timesTimer);
       clearInterval(this.#topicsTimer);
+      clearInterval(this.#updatesTimer);
       clearTimeout(this.#frameTimer);
       clearTimeout(this.#noteTimer);
       clearTimeout(this.#resizeTimer);
@@ -147,6 +155,29 @@ export class App {
       this.#done.resolve();
     })();
     return this.#quitting;
+  }
+
+  /** Starts the new version, if there's one and it works. Sessions are saved and opened again. */
+  async #askRestart() {
+    if (!this.updates.ready) {
+      this.#say('This is already the newest version on this computer');
+      return;
+    }
+    this.#say('Checking the new version…', 30_000);
+    const problem = await this.updates.problem();
+    if (this.#quitting) return;
+    this.#say(problem || 'The new version is ready', problem ? 15_000 : 1);
+    if (problem || this.#dialog) return;
+    const go = () => {
+      this.restart = true;
+      this.quit();
+    };
+    const working = this.#allPanes().filter((p) => p.status === 'working').length;
+    const shells = this.#allPanes().some((p) => p.status === 'shell' && p.session);
+    const stops = [working && `${working} ${working === 1 ? 'session that\'s' : 'sessions that are'} working`, shells && 'what runs in the shells'].filter(Boolean);
+    if (stops.length) this.#dialog = new Confirm(`Restart? It stops ${stops.join(' and ')}.`, go);
+    else go();
+    this.#draw();
   }
 
   // ---- Workspaces and sessions ----
@@ -566,6 +597,7 @@ export class App {
     else if (type === 'newSession') this.#pick();
     else if (type === 'history') this.#openHistory();
     else if (type === 'settings') this.#openSettings();
+    else if (type === 'restart') this.#askRestart();
     else if (type === 'help') this.#openHelp();
     else if (type === 'key' && raw) this.#command(raw);
     if (!handle) return;
@@ -695,6 +727,7 @@ export class App {
     else if (key === 'H') this.#openHistory();
     else if (key === 's') this.#openSettings();
     else if (key === 'q') this.#askQuit();
+    else if (key === 'U') this.#askRestart();
     else if (key === 'b') {
       this.settings.step('sidebar', 1);
       this.#settingChanged('sidebar');
@@ -1005,13 +1038,14 @@ export class App {
     const on = this.#mode !== 'normal';
     const t = on ? this.#theme.bar : this.#theme.sidebar;
     grid.fill(0, y, grid.cols, 1, t.text);
-    const text = this.#note && !on ? this.#note : hints[this.#mode];
-    grid.text(1, y, text, this.#note ? t.note : t.dim, grid.cols - 2);
+    const update = this.updates.ready && !this.#note && !on;
+    const text = this.#note && !on ? this.#note : update ? `New version: click to restart, or ${this.settings.label('prefix')} U` : hints[this.#mode];
+    grid.text(1, y, text, this.#note || update ? t.note : t.dim, grid.cols - 2);
     if (on) return;
     const gear = ' ⚙ Settings ';
     const x = grid.cols - gear.length;
     grid.text(x, y, gear, t.text);
-    grid.area(0, y, x, 1, { type: 'help' });
+    grid.area(0, y, x, 1, { type: update ? 'restart' : 'help' });
     grid.area(x, y, gear.length, 1, { type: 'settings' });
     if (this.#active.zoomed) grid.text(x - 8, y, ' ZOOMED ', t.strongAccent);
   }

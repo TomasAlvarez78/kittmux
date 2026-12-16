@@ -14,7 +14,7 @@ const unix = { skip: process.platform === 'win32' && 'uses Unix shells' };
 const opened = [];
 afterEach(() => Promise.all(opened.splice(0).map((s) => s.close())));
 
-function setup() {
+function setup(program = bin) {
   const dir = fs.realpathSync(tempDir());
   const tools = path.join(dir, 'bin');
   const project = path.join(dir, 'proj');
@@ -51,7 +51,7 @@ echo run >> "${dir}/agy-runs"
     ...process.env, SHELL: '/bin/sh', ENV: '', PS1: '$ ', PATH: `${tools}:${process.env.PATH}`, HOME: dir, KITTY_WINDOW_ID: '1', SHELL_SESSIONS_DISABLE: '1', CLAUDE_CONFIG_DIR: '', COPILOT_HOME: '', KITTMUX_STATE_DIR: path.join(dir, 'state'),
   };
   const open = (...args) => {
-    const s = new Session({ file: process.execPath, args: [bin, ...args], cwd: project, cols: 120, rows: 30, env });
+    const s = new Session({ file: process.execPath, args: [program, ...args], cwd: project, cols: 120, rows: 30, env });
     opened.push(s);
     let bells = 0;
     s.term.onBell(() => { bells++; });
@@ -620,6 +620,52 @@ test('sessions are named by what they are about, unless the user names them', un
   await s.click('Name sessions by topic');
   await s.keys('\x1b');
   await s.sees(/▎1 +○ Claude Code/);
+  await s.quits();
+});
+
+test('it offers to restart when its code changes, and only if the new code works', unix, async () => {
+  const root = path.join(path.dirname(bin), '..');
+  const copy = fs.realpathSync(tempDir());
+  for (const name of ['bin', 'src', 'package.json', 'package-lock.json']) fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(copy, 'node_modules'));
+  const { dir, open } = setup(path.join(copy, 'bin', 'kittmux.js'));
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('\x02', 'U');
+  await s.sees(/already the newest/);
+  const { conversation } = s.saved().workspaces[0].panes[0];
+  fs.writeFileSync(path.join(dir, conversation), '');
+  const app = path.join(copy, 'src', 'app.js');
+  const good = fs.readFileSync(app, 'utf8');
+  fs.writeFileSync(app, `${good}\nthis is a mistake`);
+  await s.sees(/New version: click to restart/);
+  await s.click('New version');
+  await s.sees(/has a mistake, so this one keeps running: SyntaxError/);
+  // Another package.
+  const json = path.join(copy, 'package.json');
+  const before = fs.readFileSync(json, 'utf8');
+  fs.writeFileSync(json, before.replace('"dependencies": {', '"dependencies": { "not-there": "1.0.0",'));
+  fs.writeFileSync(app, good);
+  await sleep(6500);
+  await s.keys('\x02', 'U');
+  await s.sees(/Run "npm ci"/);
+  fs.writeFileSync(json, before);
+  fs.writeFileSync(app, good.replace('then ? for keys', 'then ? for the NEW keys'));
+  for (let i = 0; i < 2; i++) {
+    await sleep(6500);
+    await s.keys('\x02', 'U');
+    await s.sees(i ? /the NEWER keys/ : /the NEW keys/);
+    await s.sees(new RegExp(`args: --resume ${conversation.slice(0, 8)}`));
+    if (!i) fs.writeFileSync(app, good.replace('then ? for keys', 'then ? for the NEWER keys'));
+  }
+  // A shell has to be agreed to.
+  await s.keys('\x02', 'c', '5', '\r', '\r');
+  await s.sees(/2 Shell/);
+  fs.appendFileSync(app, '\n');
+  await s.sees(/New version/);
+  await s.keys('\x02', 'U');
+  await s.sees(/Restart\? It stops what runs in the shells/);
+  await s.keys('n');
   await s.quits();
 });
 

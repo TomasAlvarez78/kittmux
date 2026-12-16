@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
 const HELP = `kittmux: run several AI coding sessions in one terminal
 
 Usage:
@@ -29,6 +32,7 @@ async function main(args) {
   const { Settings } = await import('../src/settings.js');
   const { Store } = await import('../src/state.js');
   const { setToolPaths } = await import('../src/tools.js');
+  const { RESTART } = await import('../src/update.js');
   const fresh = args.includes('--fresh');
   const [open = null, ...extra] = args.filter((a) => a !== '--fresh');
   if (extra.length || (open && open !== 'shell' && !findAgent(open))) {
@@ -56,15 +60,41 @@ async function main(args) {
       options.state = state;
       if (problem) options.note = problem;
     }
-    await new App({ store, settings }).run(options);
+    const app = new App({ store, settings });
+    await app.run(options);
+    if (app.restart) return RESTART;
   } finally {
     store.unlock();
   }
   return 0;
 }
 
+const RESTART_CODE = 75; // As in src/update.js, which may have just changed.
+const PARENT = 'KITTMUX_PARENT';
+
+/** Runs kittmux in this same terminal with the code there is now, as often as it asks for it. */
+async function startAgain() {
+  for (const signal of ['SIGHUP', 'SIGTERM', 'SIGINT']) process.on(signal, () => {}); // It ends when the other one does.
+  for (;;) {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+      stdio: 'inherit', env: { ...process.env, [PARENT]: `${process.pid}` },
+    });
+    const forward = () => child.kill('SIGTERM');
+    process.on('SIGTERM', forward);
+    const code = await new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.on('exit', (status) => resolve(status ?? 1));
+    });
+    process.off('SIGTERM', forward);
+    if (code !== RESTART_CODE) return code;
+  }
+}
+
 try {
-  process.exit(await main(process.argv.slice(2)));
+  const code = await main(process.argv.slice(2));
+  // One that was itself started again leaves it to the first one.
+  const isFirst = process.env[PARENT] !== `${process.ppid}`;
+  process.exit(code === RESTART_CODE && isFirst ? await startAgain() : code);
 } catch (error) {
   console.error(`kittmux: ${error.message}`);
   process.exit(1);

@@ -442,7 +442,7 @@ const MENU = [
   ['c', 'new session'], ['o', 'next that needs you'], ['v', 'split to the right'], ['-', 'split below'],
   ['1-9', 'go to a session', null], ['hjkl', 'move between panes', null], ['w', 'workspaces'], ['z', 'zoom'],
   ['f', 'files'], ['p', 'plan'], ['m', 'my prompts'], ['t', 'to-do'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
-  ['H', 'history'], ['n', 'name this session'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['?', 'all keys'],
+  ['H', 'history'], ['n', 'name this session'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['U', 'restart to update'], ['?', 'all keys'],
 ];
 
 /** Shows the keys that can follow the command key, above the last row. As many as fit, and each can be clicked. */
