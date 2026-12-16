@@ -14,6 +14,24 @@ node bin/kittmux.js
 
 To type just `kittmux` from any folder, run `npm link` here once.
 
+### Before using it in Windows Terminal
+
+By default, Windows Terminal has a black background, a margin, and space for a scrollbar on the right, so kittmux
+looks off-centre. To fix that, do this once:
+
+1. Open Windows Terminal's settings and choose **Open JSON file**.
+2. Add these lines inside `"profiles"` → `"defaults"`, with a comma between them and any lines already there:
+
+   ```json
+   "background": "#1E1E2E",
+   "padding": "0",
+   "scrollbarState": "hidden"
+   ```
+3. Save the file.
+
+This applies to every tab, not just kittmux. The background is the one of the Catppuccin Mocha theme. For the others,
+use `#1A1B26` (Tokyo Night), `#282828` (Gruvbox) or `#2E3440` (Nord).
+
 | Command | What it does |
 |---|---|
 | `kittmux` | Reopens your saved sessions |
