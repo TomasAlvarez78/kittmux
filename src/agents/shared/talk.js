@@ -1,9 +1,5 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { tidy } from '../../system/text.js';
-import { yamlValue } from './history.js';
-import { antigravityConversation, readFrom } from './plans.js';
+import { readFrom } from './logs.js';
 
 const MAX_READ = 64 * 1024 * 1024; // Of a log never read before.
 
@@ -70,62 +66,4 @@ export class Talk {
     if (!same) last.answer = last.answer.trimEnd();
     last.answer += `${last.answer && !same ? '\n\n' : ''}${same ? text : text.trimStart()}`;
   }
-}
-
-const textOf = (content) => {
-  if (typeof content === 'string') return content;
-  return Array.isArray(content) ? content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n\n') : '';
-};
-
-export function claudeTalk({ conversation, cwd }) {
-  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-  return {
-    id: conversation,
-    file: path.join(home, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${conversation}.jsonl`),
-    mentions: /"type":"(?:user|assistant|ai-title|custom-title)"/,
-    read(o, talk) {
-      if (o.type === 'custom-title') talk.named = talk.title = tidy(o.customTitle);
-      else if (o.type === 'ai-title') talk.title = talk.named || tidy(o.aiTitle);
-      else if (o.isSidechain) return; // Work of a helper.
-      else if (o.type === 'assistant') talk.say(textOf(o.message?.content));
-      else if (o.type === 'user' && !o.isMeta && !o.isCompactSummary) {
-        const { content } = o.message ?? {};
-        if (Array.isArray(content) && content.some((c) => c?.type === 'tool_result')) return;
-        const text = textOf(content);
-        // Newer versions say who wrote it. Otherwise, these are notes of Claude's own.
-        if (o.origin ? o.origin.kind === 'human' : !/^\s*(<|\[Request interrupted)/.test(text)) talk.ask(text, Date.parse(o.timestamp));
-      }
-    },
-  };
-}
-
-export function copilotTalk({ conversation }) {
-  const home = process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');
-  const folder = path.join(home, 'session-state', conversation);
-  return {
-    id: conversation,
-    file: path.join(folder, 'events.jsonl'),
-    mentions: /"(?:user|assistant)\.message"/,
-    read({ type, data, timestamp }, talk) {
-      if (type === 'user.message') talk.ask(data.content, Date.parse(timestamp));
-      else if (type === 'assistant.message') talk.say(data.content, data.chunkIndex > 0);
-      try {
-        talk.title = tidy(yamlValue(fs.readFileSync(path.join(folder, 'workspace.yaml'), 'utf8'), 'name'));
-      } catch { /* Not named yet. */ }
-    },
-  };
-}
-
-/** Antigravity's history has only what the user wrote. */
-export function antigravityTalk(session) {
-  const id = antigravityConversation(session);
-  return id && {
-    id,
-    file: path.join(os.homedir(), '.gemini', 'antigravity-cli', 'history.jsonl'),
-    hasAnswers: false,
-    mentions: new RegExp(id),
-    read(o, talk) {
-      if (o.conversationId === id && o.type !== 'slash_command') talk.ask(o.display, o.timestamp);
-    },
-  };
 }

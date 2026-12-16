@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { History, calendar, lastDays, showAmount } from '../../agents/shared/activity.js';
 import { agents } from '../../agents/index.js';
+import { History, calendar, lastDays, showAmount } from '../../agents/shared/totals.js';
 import { listFolder, readText, showFolder, stampOf } from '../../system/files.js';
 import { keyName } from '../../terminal/input.js';
 import { editAction } from '../../terminal/editing-keys.js';

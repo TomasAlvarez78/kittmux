@@ -2,8 +2,12 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { antigravityPlans, claudePlans, copilotPlans } from '../src/agents/shared/plans.js';
-import { copilotUsage, parseAntigravity, parseClaude } from '../src/agents/shared/usage.js';
+import { antigravityPlans } from '../src/agents/antigravity/plans.js';
+import { parseAntigravity } from '../src/agents/antigravity/usage.js';
+import { claudePlans } from '../src/agents/claude/plans.js';
+import { parseClaude } from '../src/agents/claude/usage.js';
+import { copilotPlans } from '../src/agents/copilot/plans.js';
+import { copilotUsage } from '../src/agents/copilot/usage.js';
 import { tempDir } from './temp.js';
 
 const id = '0cb916db-26aa-40f2-86b5-1ba81b225fd2';

@@ -6,7 +6,7 @@ Licensed under the Apache License 2.0. See LICENSE.
 kittmux includes material adapted from herdr (https://github.com/herdrdev/herdr),
 licensed under the Apache License 2.0. A copy is in licenses/herdr-LICENSE.txt.
 
-  src/agents/rules/*.js   Converted from distribution/agent-detection/*.toml at commit
+  src/agents/*/rules.js   Converted from distribution/agent-detection/*.toml at commit
                           fc0f99a5c54e40e60270c4f91c20ebaef03bb924.
                           Changes: regular expressions rewritten for JavaScript.
   src/terminal/detect.js  Follows the rule evaluation and screen regions in

@@ -226,7 +226,7 @@ sessions open again as they do after quitting. If the new version needs other pa
 
 `● working`, `▲ waiting for you` (also makes a sound), `○ idle`, and `✓ done`, which means it finished
 while you were in another pane. kittmux works this out from what each tool shows on screen, so an update
-to a tool can break it until the rules in `src/agents/rules` are updated. AI tools started by hand inside
+to a tool can break it until the tool's `rules.js` in `src/agents` is updated. AI tools started by hand inside
 a shell pane don't get a status.
 
 kittmux also shows a desktop notification when a session needs you or finishes, if you're in another window or can't see

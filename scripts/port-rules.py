@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Converts herdr's agent-detection TOML files into src/agents/rules/*.js.
+"""Converts herdr's agent-detection TOML files into src/agents/*/rules.js.
 
 Usage: port-rules.py <folder with the .toml files> <herdr commit>
 Only needed when updating the rules; kittmux itself doesn't use Python.
@@ -7,7 +7,7 @@ Only needed when updating the rules; kittmux itself doesn't use Python.
 import json, pathlib, re, sys, tomllib
 
 FILES = {"claude": "claude", "codex": "codex", "antigravity": "antigravity", "github-copilot": "copilot"}
-OUT = pathlib.Path(__file__).resolve().parent.parent / "src/agents/rules"
+OUT = pathlib.Path(__file__).resolve().parent.parent / "src/agents"
 
 
 def convert(pattern):
@@ -61,4 +61,4 @@ for src, name in FILES.items():
             fields.append("skip: true")
         fields += gate(r, "    ")
         lines += ["  {"] + [f"    {f}," for f in fields] + ["  },"]
-    (OUT / f"{name}.js").write_text("\n".join(lines + ["];", ""]))
+    (OUT / name / "rules.js").write_text("\n".join(lines + ["];", ""]))
