@@ -51,8 +51,8 @@ const REMINDER_ROWS = 7;
 /** The main keys in a box. A narrow sidebar gets one column. */
 function drawReminder(grid, t, { y, width, prefix }) {
   const keys = width >= 28
-    ? [['c', 'new', 'o', 'needs you'], ['v', 'split →', '-', 'split ↓'], ['w', 'spaces', 'z', 'zoom'], ['f', 'files', 'p', 'plan'], ['u', 'usage', '?', 'all keys']]
-    : [['c', 'new session'], ['v -', 'split → ↓'], ['o', 'needs you'], ['fpu', 'side panel'], ['?', 'all keys']];
+    ? [['c', 'new', 'o', 'needs you'], ['v', 'split →', '-', 'split ↓'], ['w', 'spaces', 'z', 'zoom'], ['f', 'files', 'p', 'plan'], ['t', 'to-do', '?', 'all keys']]
+    : [['c', 'new session'], ['v -', 'split → ↓'], ['o', 'needs you'], ['fptu', 'side panel'], ['?', 'all keys']];
   const line = (row, left, right) => grid.text(0, row, `${left}${'─'.repeat(Math.max(0, width - 2))}${right}`, t.border);
   line(y, '╭', '╮');
   grid.text(2, y, ` ${prefix}, then `, t.dim, width - 4);
@@ -61,7 +61,7 @@ function drawReminder(grid, t, { y, width, prefix }) {
     grid.set(0, row, '│', t.border);
     grid.set(width - 1, row, '│', t.border);
     grid.text(2, row, key, t.accent);
-    const at = key2 ? 5 : 6;
+    const at = key2 ? 5 : 7;
     grid.text(at, row, what, t.dim, width - at - 1);
     if (!key2) return;
     grid.text(14, row, key2, t.accent);

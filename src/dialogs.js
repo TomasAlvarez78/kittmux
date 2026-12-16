@@ -430,6 +430,7 @@ const KEYS = [
   ['w', 'choose a workspace'],
   ['N  W  D', 'new, rename or close a workspace'],
   ['f  p  u', 'files, plan or usage, in the side panel'],
+  ['t', 'show or hide the to-do under them'],
   ['b', 'show or hide the sidebar'],
   ['x', 'close the current pane'],
   ['s', 'settings'],
@@ -440,7 +441,7 @@ const KEYS = [
 const MENU = [
   ['c', 'new session'], ['o', 'next that needs you'], ['v', 'split to the right'], ['-', 'split below'],
   ['1-9', 'go to a session', null], ['hjkl', 'move between panes', null], ['w', 'workspaces'], ['z', 'zoom'],
-  ['f', 'files'], ['p', 'plan'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
+  ['f', 'files'], ['p', 'plan'], ['t', 'to-do'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
   ['H', 'history'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['?', 'all keys'],
 ];
 

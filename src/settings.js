@@ -17,6 +17,8 @@ export const SETTINGS = {
   keyReminder: { section: 'Sidebar', label: 'Show the key reminder', ...bool(true) },
   panelWidth: { section: 'Side panel', label: 'Width', ...number(46, 24, 160) },
   usageTab: { section: 'Side panel', label: 'Show the Usage tab', ...bool(true) },
+  note: { section: 'Side panel', label: 'Show the to-do note', ...bool(true) },
+  noteHeight: { section: 'Side panel', label: 'To-do height, in %', ...number(40, 20, 80) },
   bellWaiting: { section: 'Alerts', label: 'Sound when a session needs you', ...bool(true) },
   bellDone: { section: 'Alerts', label: 'Sound when a session finishes', ...bool(false) },
   notifyWaiting: { section: 'Alerts', label: 'Notify when a session needs you', ...bool(true) },

@@ -486,6 +486,56 @@ test('an earlier conversation is resumed from the history, and stays after a res
   await s.quits();
 });
 
+test('the to-do saves itself in the folder of the session', unix, async () => {
+  const { dir, open } = setup();
+  const file = path.join(dir, 'proj', 'TODO.md');
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 't');
+  await s.sees(/TODO\.md · New/);
+  await s.keys(...'[] buy milk', '\r', ...'tea');
+  await s.sees(/- \[ \] buy milk *\n[^]*- \[ \] tea/);
+  await s.sees(/TODO\.md · Saved/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '- [ ] buy milk\n- [ ] tea');
+  const [x, y] = s.at('[ ] buy');
+  await s.click([x + 1, y]);
+  await s.sees(/- \[x\] buy milk/);
+  // Someone else changes the file.
+  await s.sees(/Saved/);
+  fs.writeFileSync(file, 'theirs\n');
+  await s.sees(/theirs/);
+  await s.keys('\x1b[200~and mine\x1b[201~', '\x1b');
+  await sleep(100);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'theirs\nand mine');
+  // Keys go to the session again.
+  await s.keys('echo it-$((1+1))\r');
+  await s.sees(/it-2/);
+  // It's under the files, and each gets its own keys.
+  await s.sees(/Files +Plan +Usage[^]*── TODO\.md · Saved ─+ × ─/);
+  await s.click('Files');
+  await s.keys('j', '\x02', 'j', 'Z', '\t', 'k', '\x1b');
+  await sleep(100);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'theirs\nand mineZ');
+  // Its line can be dragged, and the cross hides it.
+  const line = s.at('── TODO.md');
+  await s.drag(line, [line[0], line[1] - 4]);
+  await sleep(100);
+  assert.equal(s.at('── TODO.md')[1], line[1] - 4);
+  const bar = s.at('── TODO.md');
+  const cross = s.screen().split('\n')[bar[1] - 1].lastIndexOf('×');
+  await s.click([cross + 1, bar[1]]);
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /TODO\.md ·/);
+  await s.keys('\x02', 't');
+  await s.sees(/TODO\.md ·/);
+  await s.keys('\x02', 't');
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /TODO\.md ·/);
+  await s.keys('echo it-$((2+1))\r');
+  await s.sees(/it-3/);
+  await s.quits();
+});
+
 test('the usage panel reads each tool, and copes when one fails', unix, async () => {
   const { dir, open } = setup();
   const result = 'You are using your subscription\n\nCurrent session: 34% used · 3h of 5h · resets Dec 15 at 9:40pm (America/Cordoba)\nCurrent week (all models): 95% used · day 6 of 7 · resets Dec 17 at 3pm (America/Cordoba)\n\nLast 24h · 395 requests · 7 sessions';
@@ -504,6 +554,7 @@ test('the usage panel reads each tool, and copes when one fails', unix, async ()
     ] }] } },
   }));
   await s.keys('r');
+  await s.keys('\x02', 't'); // The to-do makes room.
   await s.sees(/Antigravity · Gemini Models[^]*5 hours +░+ +0% used *\n[^]*full quota available[^]*Week +█+░+ +14% used/);
   assert.equal(runs(), before * 2);
   await s.keys('\x02', 'u', '\x02', 'u'); // Reopening straight away shows what's known.
@@ -639,7 +690,7 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   tool('odd place', 'odd-one');
   await s.keys('\x02', 's');
   await s.sees(/Settings ─/);
-  await s.keys(...Array(15).fill('j'));
+  await s.keys(...Array(17).fill('j'));
   await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
   await s.keys('\r');
   await s.sees(/Where is Codex CLI\?[^]*Found .*codex/);
@@ -661,7 +712,7 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   await s.sees(/odd-one/);
   await s.keys('\x02', 's');
   await s.sees(/Settings ─/);
-  await s.keys(...Array(15).fill('j'), '\r', '\x15');
+  await s.keys(...Array(17).fill('j'), '\r', '\x15');
   await s.sees(/Where is Codex CLI/);
   await s.keys('\r');
   await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
@@ -913,7 +964,7 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(17).fill('j'), 'l');
+  await s.keys(...Array(19).fill('j'), 'l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

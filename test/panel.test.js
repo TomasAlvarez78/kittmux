@@ -74,11 +74,16 @@ test('every tab stays inside its area at any size', () => {
   check();
   panel.show('plan');
   check();
+  panel.move('down');
+  check();
+  panel.toggleNote();
+  check();
   panel.close();
 });
 
 test('the daily graph fits any width, and a click on a day shows its amount', () => {
   const panel = make();
+  panel.settings.values.note = false;
   panel.tab = 'usage'; // Without reading any usage.
   const usage = panel.view;
   const agent = { id: 'x', name: 'Tool', unit: 'tokens' };

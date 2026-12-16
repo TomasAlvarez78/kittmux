@@ -111,7 +111,7 @@ export class App {
       this.#timesTimer = setInterval(() => this.#sidebarWidth && this.settings.get('waitingList') && this.#draw(), TIMES_EVERY);
       await this.#done.promise;
     } finally {
-      this.panel.close();
+      const unsaved = this.panel.finish();
       stopUsage();
       clearInterval(this.#timesTimer);
       clearTimeout(this.#frameTimer);
@@ -127,6 +127,7 @@ export class App {
       } catch { /* The terminal window has gone. */ }
       stdin.pause();
       stdout.write(LEAVE);
+      for (const file of unsaved) stdout.write(`A to-do couldn't be saved in its folder. It's in ${file}\r\n`);
     }
     if (this.#crash) throw this.#crash;
   }
@@ -679,12 +680,19 @@ export class App {
     else if (key === 'W') this.#renameWorkspace(this.#active);
     else if (key === 'D') this.#closeWorkspace(this.#active);
     else if (PANEL_KEYS[key]) this.#togglePanel(PANEL_KEYS[key]);
-    else if (this.panel.focused && key === 'x') this.#closePanel();
+    else if (key === 't') {
+      this.panel.visible = this.#panelArea() !== null;
+      this.panel.toggleNote();
+      if (!this.panel.focused) this.panel.leave();
+      this.#arrange();
+      this.#save();
+    } else if (this.panel.focused && key === 'x') this.#closePanel();
     else if (this.panel.focused && key === 'z') {
       this.panel.wide = !this.panel.wide;
       this.#arrange();
     } else if (this.panel.focused && direction) {
       if (direction === 'left') this.#leavePanel();
+      else this.panel.move(direction);
     } else if (!pane) return;
     else if (raw === this.settings.get('prefix')) pane.write(raw);
     else if (key === 'v') this.#pick('row');
@@ -904,9 +912,9 @@ export class App {
     const area = this.#panelArea();
     this.panel.visible = area !== null;
     if (area) {
+      if (this.panel.focused || area.covers) grid.cursor = null;
       this.panel.follow({ pane: ws.pane ?? null, cwd: ws.pane?.cwd ?? ws.cwd, shared: this.#isShared(ws.pane) });
       this.panel.draw(grid, this.#theme.main, area, !area.covers);
-      if (this.panel.focused || area.covers) grid.cursor = null;
     }
     this.#drawFooter(grid, rows - 1);
     if (this.#dialog) {

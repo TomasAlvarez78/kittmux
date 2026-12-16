@@ -3,6 +3,8 @@ import { History, calendar, lastDays, showAmount } from './activity.js';
 import { agents } from './agents/index.js';
 import { listFolder, readText, showFolder, stampOf } from './files.js';
 import { keyName } from './input.js';
+import { Note } from './note.js';
+import { SETTINGS } from './settings.js';
 import { locateTool } from './tools.js';
 import { wrap } from './markdown.js';
 import { fit, textWidth } from './render.js';
@@ -10,6 +12,8 @@ import { Viewer } from './viewer.js';
 
 export const TABS = { files: 'Files', plan: 'Plan', usage: 'Usage' };
 const CHECK_EVERY = 1000;
+const MIN_VIEW = 4; // Rows for the tab, and for the note under it.
+const MIN_NOTE = 3;
 const DOUBLE_CLICK = 400;
 const USAGE_EVERY = 5 * 60_000;
 const USAGE_FRESH = 30_000; // Opening the tab again this soon doesn't read it again.
@@ -427,17 +431,24 @@ class Usage {
 export class Panel {
   #files = new Map(); // One per folder, so each keeps its place.
   #plans = new WeakMap(); // One per session.
+  #notes = new Map(); // One per folder.
+  #lastTab = 'files';
+  #noteRows = null; // While its line is being dragged.
+  #noteShown = false; // Whether the last frame had it.
+  #noteFromSession = false; // Where the keyboard was before the note was opened.
   #usage;
   #timer = null;
   #lastClick = { time: 0 };
 
   /** `onChange` asks for a redraw, `onCopy(text)` copies. */
   constructor({ settings, store, onChange, onCopy }) {
+    this.store = store;
     this.settings = settings;
     this.onChange = onChange;
     this.onCopy = onCopy;
     this.tab = null;
     this.focused = false;
+    this.inNote = false; // Which part gets the keys: the note, or the tab above it.
     this.wide = false; // Covers the sessions, until it's left.
     this.visible = true; // Nothing is read while it's hidden.
     this.#usage = new Usage(onChange, store);
@@ -456,12 +467,49 @@ export class Panel {
 
   #open(tab) {
     this.tab = tab;
-    this.#timer ??= setInterval(() => this.visible && this.view?.refresh() && this.onChange(), CHECK_EVERY).unref();
+    this.#timer ??= setInterval(() => this.visible && this.#refresh() && this.onChange(), CHECK_EVERY).unref();
+  }
+
+  #refresh() {
+    const changed = this.view?.refresh();
+    return (this.settings.get('note') && this.note?.refresh()) || changed;
+  }
+
+  /** Shows the to-do and gives it the keyboard, or hides it if it's on screen. */
+  toggleNote() {
+    if (this.tab && this.visible && this.#noteShown) {
+      this.#hideNote();
+      return;
+    }
+    const fromSession = !this.focused;
+    if (!this.settings.get('note')) this.settings.set('note', true);
+    if (!this.tab) this.show(this.tabs.includes(this.#lastTab) ? this.#lastTab : 'files');
+    this.#noteFromSession = fromSession;
+    this.focused = true;
+    this.inNote = true;
+    this.note?.refresh();
+  }
+
+  #hideNote() {
+    this.note?.save();
+    if (this.inNote && this.#noteFromSession) this.focused = false;
+    this.inNote = false;
+    this.settings.set('note', false);
+  }
+
+  /** Moves the keyboard between the tab and the note under it. */
+  move(direction) {
+    if (direction === 'up') this.inNote = false;
+    else if (direction === 'down' && this.settings.get('note')) {
+      this.inNote = true;
+      this.#noteFromSession = false;
+    }
   }
 
   show(tab) {
     this.#open(tab);
     this.focused = true;
+    this.inNote = false;
     if (tab === 'usage') this.#usage.update(USAGE_FRESH);
     else this.view?.refresh();
   }
@@ -469,12 +517,20 @@ export class Panel {
   close() {
     clearInterval(this.#timer);
     this.#timer = null;
+    this.#lastTab = this.tab ?? this.#lastTab;
     this.tab = null;
     this.leave();
   }
 
+  /** Saves every to-do for the last time. Returns the files with text that couldn't go where it belongs. */
+  finish() {
+    this.close();
+    return [...this.#notes.values()].map((note) => note.finish(this.store.dir)).filter(Boolean);
+  }
+
   /** Gives the keyboard back to the session. */
   leave() {
+    for (const note of this.#notes.values()) note.save();
     this.focused = false;
     this.wide = false;
   }
@@ -500,15 +556,30 @@ export class Panel {
     return view;
   }
 
+  /** The to-do of the session's folder. */
+  get note() {
+    if (!this.target) return null;
+    const { cwd } = this.target;
+    let note = this.#notes.get(cwd);
+    if (!note) this.#notes.set(cwd, note = new Note(cwd, this.onChange));
+    return note;
+  }
+
   get viewer() {
     return this.view?.document ?? null;
   }
 
   /** Handles a key. Esc returns to the session. */
   input(token) {
+    const name = token.type === 'key' ? keyName(token.raw) : '';
+    if (this.inNote && this.settings.get('note')) {
+      if (name === 'esc') this.focused = false;
+      else if (name === 'tab') this.inNote = false;
+      else if (token.type === 'key' || token.type === 'paste') this.note?.input(token);
+      return;
+    }
     if (token.type !== 'key') return;
     const { viewer } = this;
-    const name = keyName(token.raw);
     if (name === 'ctrl+c') {
       if (viewer?.selection) this.#copy(viewer);
     } else if (name === 'esc') this.focused = false;
@@ -522,20 +593,45 @@ export class Panel {
   mouse(event, target) {
     if (!this.tab) return null; // It closed after the last frame was drawn.
     if (event.kind === 'wheel') {
-      this.view?.wheel(-event.button * this.settings.get('wheelLines'));
+      (target.inNote ? this.note : this.view)?.wheel(-event.button * this.settings.get('wheelLines'));
       return null;
     }
     if (event.kind !== 'press' || event.button !== 0) return null;
+    if (target.noteLine) return this.#dragNote(event, target);
+    if (target.hideNote) {
+      this.#hideNote();
+      return null;
+    }
+    if (target.inNote) this.#noteFromSession &&= this.focused && this.inNote;
     this.focused = true;
+    this.inNote = target.inNote === true;
     if (this.viewer) this.viewer.selection = null;
     if (target.close) this.close();
     else if (target.tab) this.show(target.tab);
     else if (target.back) this.view?.back?.();
+    else if (target.note !== undefined) this.note?.click(target.note, event.x - target.x);
+    else if (target.resolve !== undefined) this.note?.resolve(target.resolve);
     else if (target.day) this.view?.choose?.(target.day);
     else if (target.plan) this.view?.step?.(target.plan);
     else if (target.row !== undefined) this.view?.open?.(target.row);
     else if (target.viewer) return this.#select(event, target);
     return null;
+  }
+
+  #dragNote(from, { noteLine: { rows, total } }) {
+    const finish = () => {
+      if (this.#noteRows === null) return;
+      const { min, max } = SETTINGS.noteHeight;
+      this.settings.set('noteHeight', Math.max(min, Math.min(max, Math.round((this.#noteRows / total) * 100))));
+      this.#noteRows = null;
+    };
+    return {
+      move: (e) => {
+        if (this.#noteRows !== null || e.y !== from.y) this.#noteRows = rows + from.y - e.y;
+      },
+      end: finish,
+      cancel: finish,
+    };
   }
 
   #select(event, { viewer, inner }) {
@@ -590,8 +686,38 @@ export class Panel {
     grid.text(end - 1, y, '×', t.dim);
     grid.area(end - 2, y, 3, 1, { type: 'panel', close: true });
     const inner = { x: x + 2, y: y + 2, w: Math.max(1, w - 3), h: h - 4 };
+    this.#noteShown = false;
     if (inner.h < 1) return;
-    this.view?.draw(grid, t, inner, this.focused);
-    grid.text(inner.x, y + h - 1, this.view?.hint ?? '', t.dim, inner.w);
+    const note = this.settings.get('note') ? this.note : null;
+    const writing = note !== null && this.inNote;
+    const total = h - 3; // Between the tabs and the last row.
+    const most = total - MIN_VIEW - 2; // The line and a gap go between them.
+    let rows = 0; // Too short for both: only the one in use is shown.
+    if (note && most >= MIN_NOTE) {
+      rows = this.#noteRows ?? Math.round(total * this.settings.get('noteHeight') / 100);
+      rows = Math.max(MIN_NOTE, Math.min(most, rows));
+    } else if (writing) rows = total - 1;
+    if (rows) this.#drawNote(grid, t, { x: inner.x, y: y + h - 1 - rows, w: inner.w, h: rows }, total, writing);
+    const viewRows = rows ? total - rows - 2 : inner.h;
+    if (viewRows > 0) this.view?.draw(grid, t, { ...inner, h: viewRows }, this.focused && !writing);
+    grid.text(inner.x, y + h - 1, (writing ? note : this.view)?.hint ?? '', t.dim, inner.w);
+  }
+
+  #drawNote(grid, t, area, total, writing) {
+    const { x, y, w, h } = area;
+    const { note } = this;
+    const line = y - 1;
+    this.#noteShown = true;
+    grid.area(x, line, w, h + 1, { type: 'panel', inNote: true });
+    grid.text(x, line, '─'.repeat(w), writing && this.focused ? t.accent : t.border);
+    grid.area(x, line, w, 1, { type: 'panel', inNote: true, noteLine: { rows: h, total } });
+    if (w >= 12) {
+      const end = x + w - 5;
+      const at = grid.text(x + 2, line, ` ${note.name}`, t.strong, end - x - 3);
+      grid.text(at, line, ` · ${note.state} `, note.problem ? t.error : t.dim, Math.max(0, end - at));
+      grid.text(x + w - 4, line, ' × ', t.dim);
+      grid.area(x + w - 4, line, 3, 1, { type: 'panel', hideNote: true });
+    }
+    note.draw(grid, t, area, this.focused && writing);
   }
 }
