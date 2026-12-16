@@ -1,0 +1,90 @@
+import { SETTINGS } from '../../system/settings.js';
+import { locateTool } from '../../system/tools.js';
+import { keyName } from '../../terminal/input.js';
+import { fit, textWidth } from '../render.js';
+import { box } from './box.js';
+import { showFile } from './tool-path.js';
+
+/** Changes settings. `onChange(key)` runs after each change, `onKeys` opens the key list. */
+export class SettingsDialog {
+  constructor(settings, { key: start = null, onChange, onKeys, onFile }) {
+    this.settings = settings;
+    this.onChange = onChange;
+    this.onKeys = onKeys;
+    this.onFile = onFile;
+    this.rows = [];
+    for (const [key, { section, label, command }] of Object.entries(SETTINGS)) {
+      if (this.rows.findLast((r) => r.heading)?.label !== section) this.rows.push({ heading: true, label: section });
+      const found = command && locateTool(command);
+      this.rows.push({ key, label, value: command && (found ? showFile(found.file) : 'Not found') });
+    }
+    this.rows.push({ label: 'See all keys' });
+    this.index = Math.max(1, this.rows.findIndex((r) => r.key && r.key === start));
+  }
+
+  input(token) {
+    if (token.type !== 'key') return false;
+    const key = keyName(token.raw);
+    if (['esc', 'q', 'ctrl+c'].includes(key)) return true;
+    if (key === 'up' || key === 'k') this.#move(-1);
+    else if (key === 'down' || key === 'j') this.#move(1);
+    else if (key === 'left' || key === 'h') this.#change(-1);
+    else if (['right', 'l', ' ', 'enter'].includes(key)) this.#change(1);
+    return false;
+  }
+
+  #move(by) {
+    const n = this.rows.length;
+    do this.index = (this.index + by + n) % n; while (this.rows[this.index].heading);
+  }
+
+  /** Clicking a value changes it: ‹ goes back, anywhere else goes forward. */
+  click({ index, by }) {
+    this.index = index;
+    if (by) this.#change(by);
+    return false;
+  }
+
+  #change(by) {
+    const { key } = this.rows[this.index];
+    if (!key) {
+      if (by > 0) this.onKeys();
+      return;
+    }
+    if (SETTINGS[key].type === 'file') {
+      if (by > 0) this.onFile(key);
+      return;
+    }
+    this.settings.step(key, by);
+    this.onChange(key);
+  }
+
+  draw(grid, t) {
+    const { x, y, w, h } = box(grid, t, 'Settings', 58, this.rows.length + 4);
+    const hint = h >= 4; // A tiny window has room for settings only.
+    const room = Math.max(1, hint ? h - 2 : h);
+    const first = Math.max(0, Math.min(this.index - room + 1, this.rows.length - room));
+    this.rows.slice(first, first + room).forEach((row, i) => {
+      const line = y + i;
+      if (row.heading) {
+        grid.text(x, line, row.label, t.strong, w);
+        return;
+      }
+      const index = first + i;
+      const on = index === this.index;
+      const value = row.value ? `${fit(row.value, Math.max(1, w - textWidth(row.label) - 6), true)} ›`
+        : fit(row.key ? `‹ ${this.settings.label(row.key)} ›` : '›', w - 4);
+      grid.text(x, line, `${on ? '❯' : ' '} ${row.label}`, on ? t.strongAccent : t.text, w - textWidth(value) - 1);
+      const valueAt = x + w - textWidth(value);
+      grid.text(valueAt, line, value, on ? t.strongAccent : t.dim);
+      // The label works as a switch, but only selects settings with several values.
+      const simple = !row.key || ['bool', 'file'].includes(SETTINGS[row.key].type);
+      grid.area(x, line, w, 1, { type: 'dialog', value: { index, by: simple ? 1 : 0 } });
+      if (!simple) {
+        grid.area(valueAt, line, textWidth(value), 1, { type: 'dialog', value: { index, by: 1 } });
+        grid.area(valueAt, line, 2, 1, { type: 'dialog', value: { index, by: -1 } });
+      }
+    });
+    if (hint) grid.text(x, y + h - 1, '↑↓ to move · ←→ or click to change · Esc to close', t.dim, w);
+  }
+}

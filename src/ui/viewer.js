@@ -11,6 +11,11 @@ function styleOf(t, role, selected) {
   return [t[BASES[base]], ...[...flags].map((f) => FLAGS[f]), selected ? '7' : ''].filter(Boolean).join(';');
 }
 
+/** How far down a document is, at the end of a title row. */
+export function drawProgress(grid, t, { progress }, { x, y, w }) {
+  if (progress && w > 12) grid.text(x + w - progress.length - 1, y, ` ${progress}`, t.dim);
+}
+
 /** A document that can be scrolled and selected from. Formats itself to the width it's drawn at. */
 export class Viewer {
   #key = null;
