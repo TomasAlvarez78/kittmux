@@ -43,11 +43,13 @@ use `#1A1B26` (Tokyo Night), `#282828` (Gruvbox) or `#2E3440` (Nord).
 
 ## Keys
 
-Press **Ctrl+B**, let go, then press one of these. Ctrl+B itself can be changed in the settings.
+Press **Ctrl+B**, let go, then press one of these. A box shows them, the most useful first, and you can click them
+too. Ctrl+B itself can be changed in the settings.
 
 | Key | Action |
 |---|---|
 | `c` | New session |
+| `H` | History: resume an earlier conversation |
 | `v` / `-` | Split: new session to the right / below. You can still change it after picking the tool |
 | `h j k l` or arrows | Move between panes |
 | `1` to `9` | Go to a session |
@@ -59,11 +61,16 @@ Press **Ctrl+B**, let go, then press one of these. Ctrl+B itself can be changed 
 | `N` / `W` / `D` | New workspace / rename it / close it |
 | `s` | Settings |
 | `f` / `p` / `u` | Files, Plan or Usage in the side panel; the same key closes it |
+| `t` | Show or hide the to-do under them |
 | `b` | Show or hide the sidebar |
 | `x` | Close the current pane |
 | `q` | Quit |
 | `?` | Help |
 | Ctrl+B again | Send Ctrl+B to the program |
+
+**Ctrl+Enter** or **Shift+Enter**, without Ctrl+B, adds a line to a message instead of sending it. It needs a terminal
+that can tell them from Enter, such as kitty, Ghostty or Windows Terminal 1.25. Elsewhere, try Ctrl+J. Checked with
+Claude Code, Copilot and Antigravity. In a shell they work as Enter.
 
 ## Workspaces
 
@@ -85,6 +92,12 @@ when it stopped or asked, or from when kittmux started it. Workspaces you haven'
 Below it is a reminder of the main keys. Both can be switched off in the settings, and make way for workspaces
 and sessions when the window is low.
 
+## History
+
+**↺ History** lists the 50 latest conversations each of Claude Code, Copilot and Antigravity on this computer, the
+newest first. Type to search, or press Tab for this folder only. Enter resumes one in its own folder, or goes to it if
+it's already open in kittmux. One that's open in another window has to be closed there first. Codex isn't supported yet.
+
 ## Choosing a folder
 
 Type a path or browse: up and down highlight a folder, right goes into it, left goes up, Tab completes a name.
@@ -100,7 +113,8 @@ hides it.
   back from a file to the list. Files over 1 MB and files that aren't text aren't shown.
 - **Plan:** the plan written by the session's tool, updated as it changes. Works with Claude Code, Copilot and
   Antigravity. Antigravity doesn't say which conversation a session is in, so with two of them in one folder you
-  see the plan of the one used last. After `/clear`, Claude and Copilot may still show the earlier plan.
+  see the plan of the one used last, unless you opened them from the history. Claude's plan also follows `/resume` and
+  `/clear`. After those, Copilot may still show the earlier plan.
 - **Usage:** how much of each tool's limits is used (not what's left). Copilot only records credits used on this computer, not your
   remaining allowance. Codex isn't supported yet. Read when you open it, when you press `r`, and every 5 minutes
   while it's open.
@@ -109,6 +123,18 @@ hides it.
     again from the cache. Copilot counts credits. It covers this computer only, from the logs the tools still have.
     kittmux keeps the daily totals, so they stay after the tools delete old logs. Antigravity's format isn't
     documented, so an update to it may stop its graph.
+
+### To-do
+
+Under those tabs is a to-do for the session's folder, kept in its `TODO.md` (or the one it already has, such as
+`todo.md`). The file is created once you write something, and it saves itself a second after you stop typing.
+
+- Click it to write, or press Ctrl+B then down from the tab above. Tab goes back up, and Esc goes to the session.
+- Type `[]` and a space for a task, and click its box to tick it. Enter adds another. Ctrl+Z undoes and Ctrl+Y redoes.
+- Drag its line to change its height. `×` or Ctrl+B then `t` hides it.
+- If something else changes the file, you see the new version. If you were typing at that moment, kittmux asks which
+  one to keep. If your text can't be saved when you quit, it goes to a file in the folder listed under Security.
+- Files over 200 KB, or that aren't UTF-8 text, can't be edited here.
 
 ## Mouse
 
@@ -137,15 +163,20 @@ while you were in another pane. kittmux works this out from what each tool shows
 to a tool can break it until the rules in `src/agents/rules` are updated. AI tools started by hand inside
 a shell pane don't get a status.
 
-Sounds are in the settings. macOS plays its own Ping and Glass sounds, because many terminals mute the bell.
+kittmux also shows a desktop notification when a session needs you or finishes, if you're in another window or can't see
+that session. It says only the tool, the workspace and what happened. The terminal shows it, so it needs one that can:
+kitty, Ghostty, WezTerm, iTerm2 or Windows Terminal 1.26. Others use the bell.
+
+Sounds and notifications are in the settings. macOS plays its own Ping and Glass sounds, because many terminals mute the bell.
 Windows and Linux use the terminal's bell, so it has to be on there.
 
 ## What happens when you quit
 
 Closing kittmux stops everything in it. The next start reopens the same workspaces, panes and folders:
 
-- **Claude Code, Copilot:** each pane continues its own conversation. If you switched conversation inside
-  the tool, for example with `/clear`, you may get the original one.
+- **Claude Code:** each pane continues the conversation it was in, also after `/resume` or `/clear`.
+- **Copilot:** each pane continues its own conversation. If you switched inside Copilot, you may get the original one.
+- **Anything opened from the history:** continues that same conversation.
 - **Codex, Antigravity:** continue the latest conversation in that folder. If two panes share a folder, Codex
   asks which one and Antigravity starts fresh; type `/resume` to choose.
 - **Shells:** start again in the folder they were opened in.
@@ -157,9 +188,12 @@ Closing kittmux stops everything in it. The next start reopens the same workspac
   connections.
 - The **Usage** tab runs `claude --safe-mode -p /usage` and `agy usage`, which contact their own services. It can be
   switched off in the settings. On macOS, alerts run `afplay`. kittmux starts nothing else by itself.
-- The side panel only reads. It looks in the session's folder, and for plans and usage in the folders where the
+- The side panel only writes the to-do, `TODO.md` in the session's folder, and only after you type in it. For the rest it
+  only reads: it looks in the session's folder, and for plans and usage in the folders where the
   tools keep their own files. For daily activity it goes through their conversation logs and keeps only
-  dates and amounts. It never reads login details.
+  dates and amounts. The history reads titles and first messages from the same logs, only to show them. To know which
+  conversation Claude is in, kittmux reads the small file Claude keeps for each running session. It never reads login
+  details.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
 - Saves only settings (including any tool paths you set), workspace names, the layout, folders, tool names, conversation ids and how much each tool was
