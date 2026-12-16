@@ -28,7 +28,7 @@ test('settings stay readable in a narrow window', () => {
 
 test('the selected setting is visible even in a tiny window', () => {
   for (let h = 3; h < 24; h++) {
-    const rows = draw(60, h, (s, d) => { for (let i = 0; i < 15; i++) d.input(key('j')); });
+    const rows = draw(60, h, (s, d) => { for (let i = 0; i < 17; i++) d.input(key('j')); });
     assert.ok(rows.some((r) => r.includes('❯ Theme')), `${h} rows:\n${rows.join('\n')}`);
   }
 });
@@ -121,7 +121,7 @@ test('the key menu stays inside any window', () => {
       drawKeyMenu(grid, t, 'Ctrl+Space');
       for (const { x, y, w: aw, h: ah } of grid.areas) assert.ok(x >= 0 && y >= 0 && x + aw <= w && y + ah <= h - 1, `${w}x${h}`);
       const text = grid.chars.join('');
-      if (text.trim()) assert.match(text, /new session|new se|new…|new/);
+      if (text.trim()) assert.match(text, /^ *╭.*c {4}n?/);
     }
   }
 });

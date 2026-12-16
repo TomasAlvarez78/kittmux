@@ -27,9 +27,9 @@ const PANEL_KEYS = { f: 'files', p: 'plan', u: 'usage' };
 const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
 };
-// Alternate screen, marked pastes, no wheel-to-arrow translation, no automatic wrapping.
-const ENTER = '\x1b[?1049h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmux\x07';
-const LEAVE = `${MOUSE_OFF}\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?25h\x1b[?1049l`;
+// Alternate screen, reports of the window gaining or losing focus, marked pastes, no wheel-to-arrow translation, no automatic wrapping.
+const ENTER = '\x1b[?1049h\x1b[?1004h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmux\x07';
+const LEAVE = `${MOUSE_OFF}\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?1049l`;
 
 export class App {
   #workspaces = [];
@@ -49,6 +49,7 @@ export class App {
   #frameTimer = null;
   #blocked = false;
   #quitting = null;
+  #inFront = true; // Whether this window has the keyboard, as far as the terminal says.
   #crash = null;
   #done = Promise.withResolvers();
 
@@ -220,14 +221,36 @@ export class App {
   #track(ws, pane) {
     pane.on('change', () => this.#draw());
     pane.on('clipboard', (data) => this.stdout.write(`\x1b]52;${data}\x07`));
-    pane.on('waiting', () => this.settings.get('bellWaiting') && this.alerts.play('waiting'));
-    pane.on('done', () => this.settings.get('bellDone') && this.alerts.play('done'));
+    pane.on('waiting', () => {
+      if (this.settings.get('bellWaiting')) this.alerts.play('waiting');
+      this.#notify(ws, pane, 'waiting');
+    });
+    pane.on('done', () => {
+      if (this.settings.get('bellDone')) this.alerts.play('done');
+      this.#notify(ws, pane, 'done');
+    });
+    pane.on('ready', () => this.#notify(ws, pane, 'ready')); // Only matters if the user is in another app.
     pane.on('restarted', () => {
       this.#say(`${pane.name}: nothing to resume, so a new conversation was started`);
       this.#save();
     });
     pane.on('switched', () => this.#save());
     pane.on('finished', () => this.#remove(ws, pane));
+  }
+
+  /** Tells the user about a session they aren't looking at. Never says what's in it. */
+  #notify(ws, pane, what) {
+    const waiting = what === 'waiting';
+    if (!this.settings.get(waiting ? 'notifyWaiting' : 'notifyDone')) return;
+    const area = this.#panelArea();
+    const onScreen = ws === this.#active && (!ws.zoomed || ws.focused === pane.id) && !area?.covers;
+    if (this.#inFront && onScreen) return;
+    this.alerts.notify({
+      id: `kittmux-${ws.id}-${pane.id}`,
+      title: `${pane.name} ${waiting ? 'needs you' : 'has finished'}`,
+      body: ws.name,
+      rang: what !== 'ready' && this.settings.get(waiting ? 'bellWaiting' : 'bellDone'),
+    });
   }
 
   #start(ws, pane, options = {}) {
@@ -343,6 +366,10 @@ export class App {
     if (token.type === 'osc') {
       const m = /^(10|11);(rgb:[0-9a-fA-F/]+)$/.exec(token.data);
       if (m) this.#colors[m[1]] = m[2];
+      return;
+    }
+    if (token.raw === '\x1b[I' || token.raw === '\x1b[O') {
+      this.#inFront = token.raw === '\x1b[I';
       return;
     }
     if (!this.#active) return; // Still starting.

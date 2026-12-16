@@ -19,6 +19,8 @@ export const SETTINGS = {
   usageTab: { section: 'Side panel', label: 'Show the Usage tab', ...bool(true) },
   bellWaiting: { section: 'Alerts', label: 'Sound when a session needs you', ...bool(true) },
   bellDone: { section: 'Alerts', label: 'Sound when a session finishes', ...bool(false) },
+  notifyWaiting: { section: 'Alerts', label: 'Notify when a session needs you', ...bool(true) },
+  notifyDone: { section: 'Alerts', label: 'Notify when a session finishes', ...bool(true) },
   claudePath: { section: 'AI tools', label: 'Claude Code', ...file('claude') },
   copilotPath: { section: 'AI tools', label: 'Copilot CLI', ...file('copilot') },
   codexPath: { section: 'AI tools', label: 'Codex CLI', ...file('codex') },

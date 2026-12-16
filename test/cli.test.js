@@ -48,13 +48,15 @@ echo run >> "${dir}/agy-runs"
   const sounds = path.join(dir, 'sounds');
   fs.writeFileSync(path.join(tools, 'afplay'), `#!/bin/sh\necho "$1" >> "${sounds}"\n`, { mode: 0o755 });
   const env = {
-    ...process.env, SHELL: '/bin/sh', ENV: '', PS1: '$ ', PATH: `${tools}:${process.env.PATH}`, HOME: dir, SHELL_SESSIONS_DISABLE: '1', CLAUDE_CONFIG_DIR: '', COPILOT_HOME: '', KITTMUX_STATE_DIR: path.join(dir, 'state'),
+    ...process.env, SHELL: '/bin/sh', ENV: '', PS1: '$ ', PATH: `${tools}:${process.env.PATH}`, HOME: dir, KITTY_WINDOW_ID: '1', SHELL_SESSIONS_DISABLE: '1', CLAUDE_CONFIG_DIR: '', COPILOT_HOME: '', KITTMUX_STATE_DIR: path.join(dir, 'state'),
   };
   const open = (...args) => {
     const s = new Session({ file: process.execPath, args: [bin, ...args], cwd: project, cols: 120, rows: 30, env });
     opened.push(s);
     let bells = 0;
     s.term.onBell(() => { bells++; });
+    s.notes = [];
+    s.term.parser.registerOscHandler(99, (data) => s.notes.push(data) > 0);
     // How many alerts were heard, and on macOS, the last one.
     s.heard = () => {
       if (process.platform !== 'darwin') return [bells, null];
@@ -272,6 +274,22 @@ test('alerts make a sound, also from a hidden workspace', unix, async () => {
   await sleep(300);
   assert.equal(s.heard()[0], 2);
   await s.keys('\x1b');
+  await s.quits();
+});
+
+test('notifications appear only for sessions the user is not looking at', unix, async () => {
+  const { open } = setup();
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('ask\r');
+  await s.sees(/waiting for you/);
+  assert.deepEqual(s.notes, []); // In view.
+  await s.keys('\x1b[O', 'later\r'); // The user goes to another app, and it finishes.
+  await s.sees(/1 Claude Code ○ idle/);
+  assert.deepEqual(s.notes.splice(0), ['i=kittmux-1-1:d=0;Claude Code has finished', 'i=kittmux-1-1:p=body;Main']);
+  await s.keys('\x1b[I', 'askl\r', '\x02', 'N', 'O;ther', '\r', '\r', '\x1b');
+  await s.sees(/Main +1 waiting/);
+  assert.deepEqual(s.notes.splice(0), ['i=kittmux-1-1:d=0;Claude Code needs you', 'i=kittmux-1-1:p=body;Main']);
   await s.quits();
 });
 
@@ -584,7 +602,7 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   tool('odd place', 'odd-one');
   await s.keys('\x02', 's');
   await s.sees(/Settings ─/);
-  await s.keys(...Array(13).fill('j'));
+  await s.keys(...Array(15).fill('j'));
   await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
   await s.keys('\r');
   await s.sees(/Where is Codex CLI\?[^]*Found .*codex/);
@@ -606,7 +624,7 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   await s.sees(/odd-one/);
   await s.keys('\x02', 's');
   await s.sees(/Settings ─/);
-  await s.keys(...Array(13).fill('j'), '\r', '\x15');
+  await s.keys(...Array(15).fill('j'), '\r', '\x15');
   await s.sees(/Where is Codex CLI/);
   await s.keys('\r');
   await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
@@ -676,6 +694,7 @@ test('everything clickable works', unix, async () => {
   await s.sees(/Show the sidebar +‹ Off ›/);
   await s.click('‹ Terminal');
   await s.sees(/Theme +‹ Nord ›/);
+  await s.keys('j', 'j', 'j');
   await s.click('See all keys');
   await s.sees(/Press Ctrl\+B, then/);
   await s.click([5, 5]);
@@ -857,7 +876,7 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(15).fill('j'), 'l');
+  await s.keys(...Array(17).fill('j'), 'l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

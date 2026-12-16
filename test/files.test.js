@@ -152,3 +152,19 @@ test('needing the user replaces the sound for finishing', { skip: process.platfo
   assert.equal(log(), 2);
   assert.deepEqual(out, []);
 });
+
+test('notifications use what each terminal has, and ring the bell where it may have nothing', () => {
+  const sent = (env, options = {}) => {
+    const out = [];
+    const alerts = new Alerts({ write: (s) => out.push(s) }, { platform: 'win32', env });
+    alerts.notify({ id: 'k-1', title: 'Claude needs you', body: 'a;b\x1b\x07', ...options });
+    return out.join('');
+  };
+  assert.equal(sent({ KITTY_WINDOW_ID: '1' }), '\x1b]99;i=k-1:d=0;Claude needs you\x1b\\\x1b]99;i=k-1:p=body;a b  \x1b\\');
+  const common = '\x1b]777;notify;Claude needs you;a b  \x1b\\';
+  assert.equal(sent({ TERM_PROGRAM: 'ghostty' }), common);
+  assert.equal(sent({ WT_SESSION: 'x' }), `${common}\x07`);
+  assert.equal(sent({ WT_SESSION: 'x' }, { rang: true }), common);
+  assert.equal(sent({}), '\x07');
+  assert.equal(sent({}, { rang: true }), '');
+});
