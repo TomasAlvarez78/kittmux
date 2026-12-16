@@ -28,6 +28,7 @@ async function main(args) {
   const { App } = await import('../src/app.js');
   const { Settings } = await import('../src/settings.js');
   const { Store } = await import('../src/state.js');
+  const { setToolPaths } = await import('../src/tools.js');
   const fresh = args.includes('--fresh');
   const [open = null, ...extra] = args.filter((a) => a !== '--fresh');
   if (extra.length || (open && open !== 'shell' && !findAgent(open))) {
@@ -46,6 +47,7 @@ async function main(args) {
   try {
     const settings = new Settings(store);
     const options = { open, note: settings.load() };
+    setToolPaths(settings.toolPaths());
     if (other) options.note = 'This window won\'t be saved, because another kittmux is open';
     else if (fresh) store.backup();
     else {

@@ -1,16 +1,16 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { antigravityPlans, claudePlans, copilotPlans } from '../src/plans.js';
 import { copilotUsage, parseAntigravity, parseClaude } from '../src/usage.js';
+import { tempDir } from './temp.js';
 
 const id = '0cb916db-26aa-40f2-86b5-1ba81b225fd2';
 const other = '1cb916db-26aa-40f2-86b5-1ba81b225fd2';
 let home;
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-'));
+  home = tempDir();
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   delete process.env.CLAUDE_CONFIG_DIR;

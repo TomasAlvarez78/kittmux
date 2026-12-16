@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { dayOf } from '../src/activity.js';
 import { Panel } from '../src/panel.js';
@@ -9,10 +8,11 @@ import { Grid } from '../src/render.js';
 import { Settings } from '../src/settings.js';
 import { createTheme } from '../src/theme.js';
 import { parseClaude } from '../src/usage.js';
+import { tempDir } from './temp.js';
 
 const t = createTheme('terminal').main;
 const make = (files = {}) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-'));
+  const dir = tempDir();
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
   const panel = new Panel({ settings: new Settings({ dir, write() {} }), store: { dir, write() {} }, onChange() {}, onCopy() {} });
   panel.follow({ pane: null, cwd: dir, shared: false });

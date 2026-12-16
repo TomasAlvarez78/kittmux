@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { findAgent } from '../src/agents/index.js';
 import { Store } from '../src/state.js';
+import { tempDir } from './temp.js';
 
-const store = () => new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-')));
+const store = () => new Store(tempDir());
 const workspace = {
   id: 1,
   name: 'Main',

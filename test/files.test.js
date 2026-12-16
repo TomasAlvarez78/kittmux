@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Alerts } from '../src/alert.js';
 import { FolderField } from '../src/dialogs.js';
@@ -10,9 +9,10 @@ import {
 } from '../src/files.js';
 import { Grid } from '../src/render.js';
 import { createTheme } from '../src/theme.js';
+import { tempDir } from './temp.js';
 
 const key = (raw) => ({ type: 'key', raw });
-const temp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-')));
+const temp = () => fs.realpathSync(tempDir());
 
 test('folders are written and split the way people type them', () => {
   const { win32, posix } = path;

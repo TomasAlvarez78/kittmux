@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { copilotDaily, lastDays, showAmount } from './activity.js';
-import { resolveCommand } from './launch.js';
+import { resolveTool } from './tools.js';
 
 const TIMEOUT = 20_000;
 const MAX_OUTPUT = 1024 * 1024;
@@ -15,7 +15,7 @@ export function stopUsage() {
 
 /** Runs a tool and returns what it prints. */
 function run(command, args, timeout = TIMEOUT) {
-  const found = resolveCommand(command, args);
+  const found = resolveTool(command, args);
   if (!found) return Promise.reject(new Error('not installed'));
   // For a .cmd file on Windows, the arguments are one ready-made string.
   const verbatim = typeof found.args === 'string';

@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const bool = (value) => ({ type: 'bool', default: value });
 const number = (value, min, max) => ({ type: 'number', default: value, min, max });
+const file = (command) => ({ type: 'file', default: '', command });
 const choice = (...options) => ({ type: 'choice', default: options[0][0], options });
 
 /** Every setting, its default and what it accepts. Choices are [value, label]. */
@@ -18,6 +19,10 @@ export const SETTINGS = {
   usageTab: { section: 'Side panel', label: 'Show the Usage tab', ...bool(true) },
   bellWaiting: { section: 'Alerts', label: 'Sound when a session needs you', ...bool(true) },
   bellDone: { section: 'Alerts', label: 'Sound when a session finishes', ...bool(false) },
+  claudePath: { section: 'AI tools', label: 'Claude Code', ...file('claude') },
+  copilotPath: { section: 'AI tools', label: 'Copilot CLI', ...file('copilot') },
+  codexPath: { section: 'AI tools', label: 'Codex CLI', ...file('codex') },
+  agyPath: { section: 'AI tools', label: 'Antigravity', ...file('agy') },
   theme: {
     section: 'Colours', label: 'Theme',
     ...choice(['terminal', 'Terminal'], ['catppuccin-mocha', 'Catppuccin Mocha'], ['tokyo-night', 'Tokyo Night'], ['gruvbox', 'Gruvbox'], ['nord', 'Nord']),
@@ -35,6 +40,7 @@ export const SETTINGS = {
 function isValid(def, value) {
   if (def.type === 'bool') return typeof value === 'boolean';
   if (def.type === 'number') return Number.isInteger(value) && value >= def.min && value <= def.max;
+  if (def.type === 'file') return typeof value === 'string' && (value === '' || path.isAbsolute(value)) && !/\p{Cc}/u.test(value);
   return def.options.some(([v]) => v === value);
 }
 
@@ -70,6 +76,7 @@ export class Settings {
     const def = SETTINGS[key];
     const value = this.values[key];
     if (def.type === 'bool') return value ? 'On' : 'Off';
+    if (def.type === 'file') return value || 'Automatic';
     return def.type === 'number' ? String(value) : def.options.find(([v]) => v === value)[1];
   }
 
@@ -84,13 +91,19 @@ export class Settings {
     }
   }
 
-  /** Moves to the next (1) or previous (-1) value. Numbers stop at their limits. */
+  /** Where the user keeps some tools, as { command: file }. */
+  toolPaths() {
+    return Object.fromEntries(Object.entries(SETTINGS).filter(([key, def]) => def.type === 'file' && this.values[key])
+      .map(([key, def]) => [def.command, this.values[key]]));
+  }
+
+  /** Moves to the next (1) or previous (-1) value. Numbers stop at their limits. Files have no next. */
   step(key, by) {
     const def = SETTINGS[key];
     const value = this.values[key];
     if (def.type === 'bool') this.set(key, !value);
     else if (def.type === 'number') this.set(key, value + by);
-    else {
+    else if (def.type === 'choice') {
       const n = def.options.length;
       const i = def.options.findIndex(([v]) => v === value);
       this.set(key, def.options[(i + by + n) % n][0]);

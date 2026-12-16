@@ -1,10 +1,9 @@
 import { agents } from './agents/index.js';
 import { Alerts } from './alert.js';
 import {
-  Confirm, Help, Picker, SettingsDialog, WorkspaceForm, WorkspaceList,
+  Confirm, Help, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
 } from './dialogs.js';
 import { InputParser, encode, keyName } from './input.js';
-import { findExecutable } from './launch.js';
 import * as layout from './layout.js';
 import { MOUSE_OFF, MOUSE_ON, encodeMouse } from './mouse.js';
 import { isWindows } from './platform.js';
@@ -14,6 +13,7 @@ import { Selection } from './selection.js';
 import { SETTINGS } from './settings.js';
 import { STATUS, drawSidebar, waitingSessions } from './sidebar.js';
 import { createTheme } from './theme.js';
+import { locateTool, setToolPaths } from './tools.js';
 import { stopUsage } from './usage.js';
 import { Workspace } from './workspace.js';
 
@@ -676,10 +676,29 @@ export class App {
     this.#dialog = new Help(this.settings.label('prefix'));
   }
 
-  #openSettings() {
+  /** Opens the settings, on one of them if `key` says so. */
+  #openSettings(key = null) {
     this.#dialog = new SettingsDialog(this.settings, {
-      onChange: (key) => this.#settingChanged(key),
+      key,
+      onChange: (changed) => this.#settingChanged(changed),
       onKeys: () => this.#openHelp(),
+      onFile: (file) => this.#askToolPath(file),
+    });
+  }
+
+  #askToolPath(key) {
+    const { label, command } = SETTINGS[key];
+    this.#dialog = new ToolPath({
+      name: label,
+      command,
+      file: this.settings.get(key) || locateTool(command)?.file,
+      onDone: (file) => {
+        if (file !== null) {
+          this.settings.set(key, file);
+          this.#settingChanged(key);
+        }
+        this.#openSettings(key);
+      },
     });
   }
 
@@ -689,6 +708,7 @@ export class App {
     if (key === 'usageTab' && this.panel.tab === 'usage') this.#closePanel();
     if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
     if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
+    if (SETTINGS[key].type === 'file') setToolPaths(this.settings.toolPaths());
     if (key === 'theme' || key === 'accent') this.#setTheme();
     if (key === 'sidebar' || key === 'sidebarWidth' || key === 'panelWidth') this.#arrange();
     this.#draw();
@@ -731,7 +751,7 @@ export class App {
     }
     this.#dialog = new Picker({
       choices: [
-        ...agents.map((a) => ({ id: a.id, name: a.name, installed: findExecutable(a.command) !== null })),
+        ...agents.map((a) => ({ id: a.id, name: a.name, installed: locateTool(a.command) !== null })),
         { id: 'shell', name: 'Shell', installed: true },
       ],
       cwd: pane?.cwd ?? this.#active.cwd,

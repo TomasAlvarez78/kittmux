@@ -12,7 +12,7 @@ function isRunnable(file, platform) {
   }
 }
 
-function getEnv(env, name) {
+export function getEnv(env, name) {
   // Windows variable names are case-insensitive, but a copied env object isn't.
   const key = Object.keys(env).find((k) => k.toUpperCase() === name);
   return key === undefined ? undefined : env[key];

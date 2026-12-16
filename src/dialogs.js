@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import {
   completeName, isFolder, listFolder, resolveFolder, showFolder, splitTyped,
@@ -6,6 +7,7 @@ import { keyName } from './input.js';
 import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
 import { cleanName } from './state.js';
+import { locateTool, toolAt } from './tools.js';
 
 /**
  * Draws a centred box and returns where its content starts. Clicks outside it close the dialog.
@@ -58,10 +60,14 @@ class TextField {
 const UP = '..';
 const BROWSER_HEIGHT = 17;
 
-/** A folder path that can be typed or browsed. `folder` is what's chosen right now. */
+/**
+ * A folder path that can be typed or browsed. `folder` is what's chosen right now.
+ * With `command`, it looks for that program: `file` is the one found there, or null.
+ */
 export class FolderField {
-  constructor(cwd) {
+  constructor(cwd, command = null) {
     this.base = cwd;
+    this.command = command;
     this.text = new TextField(showFolder(cwd));
     this.#update();
   }
@@ -81,6 +87,8 @@ export class FolderField {
         const { text, complete } = completeName(this.typed, this.listing.folders);
         this.text.value = this.parent + text + (complete ? path.sep : '');
       } else this.text.input(token);
+      // Windows copies paths with quotes around them.
+      if (this.command) this.text.value = this.text.value.replaceAll('"', '');
       this.#update();
       return;
     }
@@ -120,7 +128,8 @@ export class FolderField {
   #choose() {
     const name = this.names[this.index];
     this.folder = name ? path.resolve(this.inside, name) : resolveFolder(this.text.value, this.base);
-    this.exists = isFolder(this.folder);
+    this.file = this.command ? toolAt(this.folder, this.command) : null;
+    this.exists = this.command ? this.file !== null : isFolder(this.folder);
   }
 
   /** Draws the field, where it leads and the folders inside, in as many rows as there are. */
@@ -128,12 +137,14 @@ export class FolderField {
     this.text.draw(grid, t, x, y, w);
     if (this.index >= 0) grid.cursor = null;
     if (h >= 2) {
-      const label = this.exists ? 'Opens in ' : 'No folder at ';
+      let label = this.exists ? 'Opens in ' : 'No folder at ';
+      if (this.command) label = this.exists ? 'Found ' : `No ${this.command} in `;
       const at = grid.text(x, y + 1, label, this.exists ? t.dim : t.error, w);
-      grid.text(at, y + 1, fit(this.folder, x + w - at, true), this.exists ? t.strong : t.error);
+      grid.text(at, y + 1, fit(this.file ?? this.folder, x + w - at, true), this.exists ? t.strong : t.error);
     }
     if (h >= 3) {
-      const hint = '↑↓ choose · → go in · ← go up · Enter to open here · Esc back';
+      const hint = this.command ? '↑↓ → ← browse · Enter to use it · Ctrl+U, Enter: automatic'
+        : '↑↓ choose · → go in · ← go up · Enter to open here · Esc back';
       grid.text(x, y + h - 1, error || hint, error ? t.error : t.dim, w);
     }
     const room = h - 5;
@@ -239,7 +250,7 @@ export class Picker {
     if (number >= 1 && number <= n) this.index = number - 1;
     if (key === 'enter' || (number >= 1 && number <= n)) {
       if (this.choices[this.index].installed) this.step = this.places ? 'place' : 'folder';
-      else this.error = `${this.choices[this.index].name} isn't installed or isn't on PATH`;
+      else this.error = 'Not found. Set where it is in Settings';
     }
     return false;
   }
@@ -435,19 +446,65 @@ export class Help {
   }
 }
 
+/** A file as a person would type it. */
+const showFile = (file) => showFolder(path.dirname(file)) + path.basename(file);
+
+/** Asks where an AI tool is. Gives its file, '' to look for it automatically, or null for no change. */
+export class ToolPath {
+  constructor({ name, command, file, onDone }) {
+    this.name = name;
+    this.command = command;
+    this.field = new FolderField(file ? path.dirname(file) : os.homedir(), command);
+    this.before = this.field.text.value;
+    this.onDone = onDone;
+    this.error = '';
+  }
+
+  input(token) {
+    this.error = '';
+    const { field } = this;
+    const key = token.type === 'key' ? keyName(token.raw) : '';
+    if (key === 'ctrl+c') return true;
+    if (key === 'esc') this.onDone(null);
+    else if (key !== 'enter') {
+      field.input(token);
+      return false;
+    } else if (field.index < 0 && !field.text.value.trim()) this.onDone('');
+    else if (field.file) this.onDone(field.index < 0 && field.text.value === this.before ? null : field.file);
+    else {
+      if (field.index >= 0) field.click(field.names[field.index]);
+      else this.error = `There's no ${this.command} here. Paste its path, or browse to its folder`;
+      return false;
+    }
+    return true;
+  }
+
+  click(name) {
+    this.error = '';
+    this.field.click(name);
+    return false;
+  }
+
+  draw(grid, t) {
+    this.field.draw(grid, t, box(grid, t, `Where is ${this.name}?`, 70, BROWSER_HEIGHT), this.error);
+  }
+}
+
 /** Changes settings. `onChange(key)` runs after each change, `onKeys` opens the key list. */
 export class SettingsDialog {
-  constructor(settings, { onChange, onKeys }) {
+  constructor(settings, { key: start = null, onChange, onKeys, onFile }) {
     this.settings = settings;
     this.onChange = onChange;
     this.onKeys = onKeys;
+    this.onFile = onFile;
     this.rows = [];
-    for (const [key, { section, label }] of Object.entries(SETTINGS)) {
+    for (const [key, { section, label, command }] of Object.entries(SETTINGS)) {
       if (this.rows.findLast((r) => r.heading)?.label !== section) this.rows.push({ heading: true, label: section });
-      this.rows.push({ key, label });
+      const found = command && locateTool(command);
+      this.rows.push({ key, label, value: command && (found ? showFile(found.file) : 'Not found') });
     }
     this.rows.push({ label: 'See all keys' });
-    this.index = 1;
+    this.index = Math.max(1, this.rows.findIndex((r) => r.key && r.key === start));
   }
 
   input(token) {
@@ -479,6 +536,10 @@ export class SettingsDialog {
       if (by > 0) this.onKeys();
       return;
     }
+    if (SETTINGS[key].type === 'file') {
+      if (by > 0) this.onFile(key);
+      return;
+    }
     this.settings.step(key, by);
     this.onChange(key);
   }
@@ -496,12 +557,13 @@ export class SettingsDialog {
       }
       const index = first + i;
       const on = index === this.index;
-      const value = fit(row.key ? `‹ ${this.settings.label(row.key)} ›` : '›', w - 4);
+      const value = row.value ? `${fit(row.value, Math.max(1, w - textWidth(row.label) - 6), true)} ›`
+        : fit(row.key ? `‹ ${this.settings.label(row.key)} ›` : '›', w - 4);
       grid.text(x, line, `${on ? '❯' : ' '} ${row.label}`, on ? t.strongAccent : t.text, w - textWidth(value) - 1);
       const valueAt = x + w - textWidth(value);
       grid.text(valueAt, line, value, on ? t.strongAccent : t.dim);
       // The label works as a switch, but only selects settings with several values.
-      const simple = !row.key || SETTINGS[row.key].type === 'bool';
+      const simple = !row.key || ['bool', 'file'].includes(SETTINGS[row.key].type);
       grid.area(x, line, w, 1, { type: 'dialog', value: { index, by: simple ? 1 : 0 } });
       if (!simple) {
         grid.area(valueAt, line, textWidth(value), 1, { type: 'dialog', value: { index, by: 1 } });

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { SETTINGS, Settings } from '../src/settings.js';
 import { Store } from '../src/state.js';
 import { createTheme } from '../src/theme.js';
+import { tempDir } from './temp.js';
 
 const make = () => {
-  const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-')));
+  const store = new Store(tempDir());
   store.lock();
   return new Settings(store);
 };

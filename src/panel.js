@@ -3,7 +3,7 @@ import { History, calendar, lastDays, showAmount } from './activity.js';
 import { agents } from './agents/index.js';
 import { listFolder, readText, showFolder, stampOf } from './files.js';
 import { keyName } from './input.js';
-import { findExecutable } from './launch.js';
+import { locateTool } from './tools.js';
 import { wrap } from './markdown.js';
 import { fit, textWidth } from './render.js';
 import { Viewer } from './viewer.js';
@@ -294,7 +294,7 @@ class Usage {
     this.#reading = true;
     this.read = Date.now();
     const old = new Map(this.tools.map((tool) => [tool.agent, tool]));
-    this.tools = agents.filter((a) => a.usage && findExecutable(a.command))
+    this.tools = agents.filter((a) => a.usage && locateTool(a.command))
       .map((agent) => old.get(agent) ?? { agent, groups: [], problem: '', dailyProblem: '' });
     const limits = async (tool) => {
       try {

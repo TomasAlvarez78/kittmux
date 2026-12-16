@@ -52,6 +52,12 @@ Each workspace has its own name, folder, panes and layout. Use them to keep diff
 Hidden workspaces keep running, and the sidebar shows which ones need you; `o` goes there. When kittmux starts,
 only the workspace you last used starts its sessions. The others start when you first open them.
 
+## Finding the AI tools
+
+kittmux looks for `claude`, `copilot`, `codex` and `agy` on PATH, and then in the folders their installers usually
+use, such as `.local\bin` in your user folder. If one still isn't found, open Settings, choose it under **AI tools**,
+and browse to its folder or paste its path. `doctor` says where each one was found.
+
 ## Waiting sessions
 
 **Waiting**, at the bottom of the sidebar, lists the AI sessions of every workspace that aren't doing anything:
@@ -101,7 +107,7 @@ to set the clipboard (OSC 52), such as kitty, Ghostty or Windows Terminal. macOS
 
 ## Settings
 
-Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, alerts, theme (Terminal, Catppuccin Mocha,
+Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, alerts, where the AI tools are, theme (Terminal, Catppuccin Mocha,
 Tokyo Night, Gruvbox, Nord), accent colour and the command key. Themes colour kittmux's own parts, not the programs
 inside it. Settings are kept in `settings.json`, in the folder listed under Security.
 
@@ -137,7 +143,7 @@ Closing kittmux stops everything in it. The next start reopens the same workspac
   dates and amounts. It never reads login details.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
-- Saves only settings, workspace names, the layout, folders, tool names, conversation ids and how much each tool was
+- Saves only settings (including any tool paths you set), workspace names, the layout, folders, tool names, conversation ids and how much each tool was
   used per day (`usage.json`), never what was on screen or in a conversation:
   `%LOCALAPPDATA%\kittmux` on Windows, `~/.local/state/kittmux` elsewhere.
 - Programs in a pane can copy to your clipboard, as they can in most terminals. They can't read it through kittmux.

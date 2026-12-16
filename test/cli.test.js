@@ -1,11 +1,11 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Session } from '../src/session.js';
+import { tempDir } from './temp.js';
 
 const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'kittmux.js');
 const unix = { skip: process.platform === 'win32' && 'uses Unix shells' };
@@ -15,7 +15,7 @@ const opened = [];
 afterEach(() => Promise.all(opened.splice(0).map((s) => s.close())));
 
 function setup() {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-')));
+  const dir = fs.realpathSync(tempDir());
   const tools = path.join(dir, 'bin');
   const project = path.join(dir, 'proj');
   fs.mkdirSync(tools);
@@ -544,6 +544,56 @@ test('the waiting list covers every workspace and goes to a session', unix, asyn
   await s.quits();
 });
 
+test('tools outside PATH are found, and Settings can say where one is', unix, async () => {
+  const { dir, open } = setup();
+  const tool = (folder, says) => {
+    fs.mkdirSync(path.join(dir, folder), { recursive: true });
+    fs.writeFileSync(path.join(dir, folder, 'codex'), `#!/bin/sh\necho ${says}\nread -r line\n`, { mode: 0o755 });
+  };
+  let s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 'c', '3');
+  await s.sees(/Codex CLI \(not found\)[^]*Set where it is in Settings/);
+  await s.keys('\x1b');
+  await sleep(100);
+  tool('.local/bin', 'usual-one');
+  await s.keys('\x02', 'c', '3', '\r', '\r');
+  await s.sees(/usual-one/);
+
+  tool('odd place', 'odd-one');
+  await s.keys('\x02', 's');
+  await s.sees(/Settings ─/);
+  await s.keys(...Array(13).fill('j'));
+  await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
+  await s.keys('\r');
+  await s.sees(/Where is Codex CLI\?[^]*Found .*codex/);
+  await s.keys('\x15', 'nowhere', '\r');
+  await s.sees(/There's no codex here/);
+  // A pasted path can be the file itself, with quotes around it.
+  await s.keys('\x15', `\x1b[200~"${path.join(dir, 'odd place', 'codex')}"\x1b[201~`);
+  await s.sees(/Found .*odd place\/codex/);
+  await s.keys('\r');
+  await s.sees(/❯ Codex CLI +~\/odd place\/codex ›/);
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.keys('\x02', 'c', '3', '\r', '\r');
+  await s.sees(/odd-one/);
+  await s.quits();
+
+  // It's remembered, and clearing it goes back to looking for it.
+  s = open();
+  await s.sees(/odd-one/);
+  await s.keys('\x02', 's');
+  await s.sees(/Settings ─/);
+  await s.keys(...Array(13).fill('j'), '\r', '\x15');
+  await s.sees(/Where is Codex CLI/);
+  await s.keys('\r');
+  await s.sees(/❯ Codex CLI +~\/\.local\/bin\/codex ›/);
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.quits();
+});
+
 test('everything clickable works', unix, async () => {
   const { open } = setup();
   const s = open('shell');
@@ -757,7 +807,7 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('\x02', 's');
   await s.sees(/Settings/);
   // Down to the theme, then one step to Catppuccin Mocha.
-  await s.keys(...Array(11).fill('j'), 'l');
+  await s.keys(...Array(15).fill('j'), 'l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
   await s.keys('j', 'j', 'l', '\x1b');

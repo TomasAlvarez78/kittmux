@@ -1,10 +1,13 @@
 import os from 'node:os';
 import { agents } from './agents/index.js';
-import { resolveCommand, resolveShell } from './launch.js';
+import { resolveShell, toSpawn } from './launch.js';
 import { InputParser } from './input.js';
 import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
 import { isWindows, stateDir } from './platform.js';
 import { Session } from './session.js';
+import { Settings } from './settings.js';
+import { Store } from './state.js';
+import { locateTool, setToolPaths } from './tools.js';
 
 const sleep = (ms, value) => new Promise((resolve) => { setTimeout(resolve, ms, value); });
 
@@ -18,10 +21,11 @@ async function capture(command, ms = 30_000) {
 }
 
 async function checkPty() {
-  const script = "console.log('size', process.stdout.columns);"
+  // Raw mode, as AI tools use: without it, Windows doesn't tell Node about a new size.
+  const script = "process.stdin.setRawMode(true); console.log('size', process.stdout.columns);"
     + "process.stdout.write('\\x1b]0;kittmux-title\\x07');"
     + "process.stdout.on('resize', () => { console.log('resized', process.stdout.columns, '\\u2713'); process.exit(7); });"
-    + "process.stdin.once('data', (d) => console.log('input', String(d).trim())); setTimeout(() => {}, 20000)";
+    + "let typed = ''; process.stdin.on('data', (d) => { typed += d; if (typed.endsWith('\\r')) console.log('input', typed.trim()); }); setTimeout(() => {}, 20000)";
   const session = new Session({ file: process.execPath, args: ['-e', script], cols: 90, rows: 20 });
   const seen = async (pattern) => {
     for (let i = 0; i < 100; i++) {
@@ -79,20 +83,27 @@ export async function doctor() {
   }
 
   console.log('\nAI tools');
+  const settings = new Settings(new Store());
+  settings.load();
+  const paths = settings.toolPaths();
+  setToolPaths(paths);
   for (const agent of agents) {
     try {
-      const version = resolveCommand(agent.command, ['--version']);
-      if (!version) {
-        report('--', agent.name, 'not found on PATH');
+      const found = locateTool(agent.command);
+      if (paths[agent.command] && found?.from !== 'settings') report('warn', agent.name, `not at the place set in Settings: ${paths[agent.command]}`);
+      if (!found) {
+        report('--', agent.name, 'not found on PATH or in the usual folders. If it\'s installed, set where it is in Settings');
         continue;
       }
-      const v = await capture(version);
+      const v = await capture(toSpawn(found.file, ['--version']));
       if (v.code !== 0) {
-        report('FAIL', agent.name, `${version.path} --version ended with ${v.code}`);
+        report('FAIL', agent.name, `${found.file} --version ended with ${v.code}`);
         continue;
       }
-      report('ok', agent.name, `${v.text.trim().split('\n')[0]} (${version.path})`);
-      const help = await capture(resolveCommand(agent.command, agent.help));
+      report('ok', agent.name, `${v.text.trim().split('\n')[0]} (${found.file})`);
+      if (found.from === 'settings') report('info', '  Found', 'where Settings says');
+      if (found.from === 'folder') report('info', '  Not on PATH', `kittmux finds it anyway, but typing ${agent.command} in a terminal won't`);
+      const help = await capture(toSpawn(found.file, agent.help));
       const missing = agent.expects.filter((flag) => !help.text.includes(flag));
       report(missing.length ? 'warn' : 'ok', '  Resume support', missing.length ? `${missing.join(', ')} not in its help` : agent.expects.join(', '));
     } catch (error) {

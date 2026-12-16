@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import { History, antigravityDaily, calendar, claudeDaily, copilotDaily, dayOf, lastDays, protobuf, showAmount } from '../src/activity.js';
+import { tempDir } from './temp.js';
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-activity-'));
+const home = tempDir();
 const saved = { ...process.env };
 Object.assign(process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), COPILOT_HOME: path.join(home, 'copilot') });
 after(() => {

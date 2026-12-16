@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { findAgent } from './agents/index.js';
 import { detect } from './detect.js';
-import { resolveCommand, resolveShell } from './launch.js';
+import { resolveShell } from './launch.js';
 import { Session } from './session.js';
+import { resolveTool } from './tools.js';
 
 const CHECK_DELAY = 150; // Wait for a burst of output to settle before reading the screen.
 const IDLE_DELAY = 1000; // Spinners vanish between redraws, so idle must last this long.
@@ -91,8 +92,8 @@ export class Pane extends EventEmitter {
       args = this.agent.start(this.conversation);
     }
     this.since = resume && args.length ? 0 : Date.now();
-    const command = resolveCommand(this.agent.command, args);
-    if (!command) throw new Error(`${this.name} isn't installed or isn't on PATH`);
+    const command = resolveTool(this.agent.command, args);
+    if (!command) throw new Error(`${this.name} wasn't found. If it's installed, set where it is in Settings`);
     return command;
   }
 
