@@ -1,3 +1,4 @@
+import { usualKey } from './keys.js';
 import { decodeMouse } from './mouse.js';
 
 const PASTE_START = '\x1b[200~';
@@ -18,7 +19,7 @@ const NAMES = {
 export const keyName = (raw) => NAMES[raw] ?? raw;
 
 /**
- * Splits terminal input into { type: 'key', raw }, { type: 'paste', text },
+ * Splits terminal input into { type: 'key', raw, newline } (see usualKey), { type: 'paste', text },
  * { type: 'mouse', ... } (see decodeMouse) and { type: 'osc', data }. Sequences cut in half by a read are joined again.
  */
 export class InputParser {
@@ -66,7 +67,10 @@ export class InputParser {
       else if (raw.startsWith('\x1b[<')) {
         const mouse = decodeMouse(raw);
         if (mouse) this.onToken({ type: 'mouse', ...mouse });
-      } else this.onToken({ type: 'key', raw });
+      } else {
+        const key = usualKey(raw);
+        if (key) this.onToken({ type: 'key', ...key });
+      }
     }
   }
 

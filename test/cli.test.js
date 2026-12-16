@@ -536,6 +536,30 @@ test('the to-do saves itself in the folder of the session', unix, async () => {
   await s.quits();
 });
 
+test('keys reported the new way work everywhere, and it is switched off on leaving', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  const modes = [];
+  for (const prefix of ['>', '<']) {
+    s.term.parser.registerCsiHandler({ prefix, final: 'u' }, () => modes.push(`${prefix}${s.term.buffer.active.type}`) > 0);
+  }
+  await s.sees(/1 Shell/);
+  await s.keys(...'echo it-$((1+1))', '\x1b[13;5u');
+  await s.sees(/it-2/);
+  await s.keys(...'sleep 100', '\r', '\x1b[99;5u', ...'echo it-$((2+1))', '\r');
+  await s.sees(/it-3/);
+  await s.keys('\x1b[98;5u');
+  await s.sees(/split to the right/);
+  await s.keys('\x1b[27u');
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /split to the right/);
+  await s.keys('\x1b[98:66;69u', 'v');
+  await s.sees(/New session ─/);
+  await s.keys('\x1b[27u');
+  await s.quits();
+  assert.deepEqual(modes, ['>alternate', '<alternate']); // Each screen has its own setting.
+});
+
 test('the usage panel reads each tool, and copes when one fails', unix, async () => {
   const { dir, open } = setup();
   const result = 'You are using your subscription\n\nCurrent session: 34% used · 3h of 5h · resets Dec 15 at 9:40pm (America/Cordoba)\nCurrent week (all models): 95% used · day 6 of 7 · resets Dec 17 at 3pm (America/Cordoba)\n\nLast 24h · 395 requests · 7 sessions';

@@ -28,6 +28,7 @@ const copilotWrapped = {
  *   history()             its recent conversations (see history.js)
  *   current(pid, since)   the conversation a running one is in now, or null if it isn't known
  *   help, expects         let doctor confirm the installed version has those flags
+ *   newline               what makes it add a line to the message instead of sending it
  *   plans(session)        finds its plans: { plans: [{ file, changed }], note }, newest first
  *   usage()               reads how much of its limits was used (see usage.js)
  *   daily(), unit         reads how much was used per day, and in what (see activity.js)
@@ -35,6 +36,7 @@ const copilotWrapped = {
 export const agents = [
   {
     id: 'claude', name: 'Claude Code', command: 'claude', rules: claude,
+    newline: '\n',
     start: (id) => ['--session-id', id],
     resume: (id) => ['--resume', id],
     current: claudeCurrent, history: claudeHistory,
@@ -43,6 +45,7 @@ export const agents = [
   },
   {
     id: 'copilot', name: 'Copilot CLI', command: 'copilot', rules: [...copilot, copilotWrapped],
+    newline: '\n',
     start: (id) => ['--session-id', id],
     resume: (id) => ['--session-id', id],
     history: copilotHistory,
@@ -51,12 +54,14 @@ export const agents = [
   },
   {
     id: 'codex', name: 'Codex CLI', command: 'codex', rules: codex,
+    newline: '\n',
     start: () => [],
     resume: (id, shared) => (shared ? ['resume'] : ['resume', '--last']),
     help: ['resume', '--help'], expects: ['--last'],
   },
   {
     id: 'agy', alias: 'gemini', name: 'Antigravity', command: 'agy', rules: antigravity,
+    newline: '\n',
     start: () => [],
     resume: (id, shared, exact) => {
       if (exact) return ['--conversation', id];

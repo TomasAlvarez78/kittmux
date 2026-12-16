@@ -12,7 +12,7 @@ const parse = (...chunks) => {
 const raws = (tokens) => tokens.map((t) => t.raw);
 
 test('splits keys, including the ones recorded by doctor --keys', () => {
-  const keys = ['\r', '\x1b[27;2;13~', '\x1b\r', '\x02', '\x1b[Z', '\x1b[A', '\x1bOP', 'é', '漢', '😀'];
+  const keys = ['\r', '\x1b\r', '\x02', '\x1b[Z', '\x1b[A', '\x1bOP', 'é', '漢', '😀'];
   assert.deepEqual(raws(parse(keys.join(''))), keys);
 });
 

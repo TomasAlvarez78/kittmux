@@ -2,6 +2,7 @@ import os from 'node:os';
 import { agents } from './agents/index.js';
 import { resolveShell, toSpawn } from './launch.js';
 import { InputParser } from './input.js';
+import { KEYS_OFF, KEYS_ON } from './keys.js';
 import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
 import { isWindows, stateDir } from './platform.js';
 import { Session } from './session.js';
@@ -119,9 +120,9 @@ export async function probeKeys() {
   const { stdin, stdout } = process;
   if (!stdin.isTTY) throw new Error('The key check needs an interactive terminal');
   stdout.write('Press each of these and copy the output. Press q to finish.\n'
-    + '  Enter, Shift+Enter, Alt+Enter, Ctrl+B, Shift+Tab, Esc, Up, Ctrl+Left, then paste two lines of text.\n'
+    + '  Enter, Ctrl+Enter, Shift+Enter, Alt+Enter, Ctrl+B, Shift+Tab, Esc, Up, Ctrl+Left, then paste two lines of text.\n'
     + 'Then click here, and turn the wheel.\n\n'
-    + `\x1b[?2004h${MOUSE_ON}`); // Ask for pastes to be marked.
+    + `\x1b[?2004h${MOUSE_ON}${KEYS_ON}`); // Ask for pastes to be marked.
   stdin.setRawMode(true);
   stdin.setEncoding('utf8');
   try {
@@ -134,11 +135,11 @@ export async function probeKeys() {
       stdin.on('data', (data) => {
         parser.push(data);
         if (!data.startsWith('\x1b[<')) stdout.write(`  ${JSON.stringify(data)}\r\n`);
-        if (data === 'q' || data === '\x03') resolve();
+        if (data === 'q' || data === '\x03' || /^\x1b\[99[:\d]*;5u$/.test(data)) resolve();
       });
     });
   } finally {
-    stdout.write(`\x1b[?2004l${MOUSE_OFF}`);
+    stdout.write(`${KEYS_OFF}\x1b[?2004l${MOUSE_OFF}`);
     stdin.setRawMode(false);
     stdin.pause();
   }

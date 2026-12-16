@@ -5,6 +5,7 @@ import {
   drawKeyMenu,
 } from './dialogs.js';
 import { InputParser, encode, keyName } from './input.js';
+import { KEYS_OFF, KEYS_ON } from './keys.js';
 import * as layout from './layout.js';
 import { MOUSE_OFF, MOUSE_ON, encodeMouse } from './mouse.js';
 import { isWindows } from './platform.js';
@@ -28,8 +29,8 @@ const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',
 };
 // Alternate screen, reports of the window gaining or losing focus, marked pastes, no wheel-to-arrow translation, no automatic wrapping.
-const ENTER = '\x1b[?1049h\x1b[?1004h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmux\x07';
-const LEAVE = `${MOUSE_OFF}\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?1049l`;
+const ENTER = `\x1b[?1049h\x1b[?1004h\x1b[?2004h\x1b[?1007l\x1b[?7l\x1b]2;kittmux\x07${KEYS_ON}`;
+const LEAVE = `${KEYS_OFF}${MOUSE_OFF}\x1b[0m\x1b[?7h\x1b[?1007h\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?1049l`;
 
 export class App {
   #workspaces = [];
@@ -424,7 +425,8 @@ export class App {
         pane.select(null);
         return;
       }
-      pane.write(encode(token, pane.session.term.modes));
+      // The agent adds a line instead of sending. In a shell it's the same as Enter.
+      pane.write(token.newline && pane.agent ? pane.agent.newline : encode(token, pane.session.term.modes));
     } else if (keyName(token.raw) === 'enter') {
       this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
       this.#save();
