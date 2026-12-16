@@ -114,10 +114,13 @@ export function drawSidebar(grid, {
   let free = height - (5 + workspaces.length + active.order.length * 2) - 1;
   let bottom = height;
   const full = waiting.length ? waiting.length * 2 + 1 : 0;
-  if (reminder && free >= REMINDER_ROWS + full) {
+  const gap = full ? 1 : 0; // A line keeps the keys apart from the sessions above.
+  if (reminder && free >= REMINDER_ROWS + gap + full) {
     bottom -= REMINDER_ROWS;
-    free -= REMINDER_ROWS;
     drawReminder(grid, t, { y: bottom, width: inner, prefix: reminder });
+    bottom -= gap;
+    if (gap) grid.text(1, bottom, '─'.repeat(inner - 2), t.border);
+    free -= REMINDER_ROWS + gap;
   }
   if (waiting.length && free >= Math.min(3, waiting.length + 1)) {
     const rows = free >= full ? full : Math.min(free, waiting.length + 1);

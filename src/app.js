@@ -2,6 +2,7 @@ import { agents } from './agents/index.js';
 import { Alerts } from './alert.js';
 import {
   Confirm, Help, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
+  drawKeyMenu,
 } from './dialogs.js';
 import { InputParser, encode, keyName } from './input.js';
 import * as layout from './layout.js';
@@ -496,7 +497,7 @@ export class App {
     if (close && this.#dialog === dialog) this.#dialog = null;
   }
 
-  #click({ x, y }, { type, workspace, pane, id, handle }) {
+  #click({ x, y }, { type, workspace, pane, id, handle, raw }) {
     const ws = this.#active;
     this.#mode = 'normal';
     if (type === 'workspace') {
@@ -507,6 +508,7 @@ export class App {
     else if (type === 'newSession') this.#pick();
     else if (type === 'settings') this.#openSettings();
     else if (type === 'help') this.#openHelp();
+    else if (type === 'key' && raw) this.#command(raw);
     if (!handle) return;
     if (id !== undefined) this.#focus(id);
     let moved = false;
@@ -855,6 +857,9 @@ export class App {
     if (this.#dialog) {
       grid.cursor = null;
       this.#dialog.draw(grid, this.#theme.dialog);
+    } else if (this.#mode === 'prefix') {
+      grid.cursor = null;
+      drawKeyMenu(grid, this.#theme.dialog, this.settings.label('prefix'));
     }
     return grid;
   }
@@ -896,7 +901,7 @@ export class App {
     const { pane } = this.#active;
     const hints = {
       normal: `${this.settings.label('prefix')} then ? for keys`,
-      prefix: 'c new · v - split · hjkl move · 1-9 go to · o needs you · w workspaces · z zoom · r resize · e scroll · f files · p plan · u usage · s settings · x close · q quit · ? all keys',
+      prefix: 'Press one of these keys · Esc to cancel',
       resize: 'RESIZE  arrows or hjkl to move the divider · Esc when done',
       scroll: `SCROLL  ${pane?.scroll ?? 0} lines back · arrows, PgUp, PgDn · Esc to return`,
     };

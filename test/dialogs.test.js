@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SettingsDialog } from '../src/dialogs.js';
+import { SettingsDialog, drawKeyMenu } from '../src/dialogs.js';
 import { Grid } from '../src/render.js';
 import { Settings } from '../src/settings.js';
 import { ago, drawSidebar, waitingSessions } from '../src/sidebar.js';
@@ -103,6 +103,7 @@ test('the bottom blocks never push out workspaces or sessions', () => {
       const more = Number(/(\d+) more/.exec(text)?.[1] ?? 0);
       if (/WAITING/.test(text)) assert.equal(listed + more, 6, text);
       if (reminder) assert.equal(listed, 6, text);
+      if (reminder) assert.match(text, /m *│\n[^\n]*\n ─+ +│\n╭/, text);
       sizes.add(`${reminder} ${listed}`);
     }
   }
@@ -110,4 +111,17 @@ test('the bottom blocks never push out workspaces or sessions', () => {
   const grid = new Grid(30, 45);
   drawSidebar(grid, { workspaces, active: workspaces[0], width: 30, height: 45, theme: t, now, waiting, reminder: 'Ctrl+B' });
   if (process.env.SHOW) console.log(Array.from({ length: 45 }, (_, y) => grid.chars.slice(y * 30, (y + 1) * 30).join('')).join('\n'));
+});
+
+test('the key menu stays inside any window', () => {
+  const t = createTheme('terminal').dialog;
+  for (let w = 1; w < 90; w++) {
+    for (let h = 1; h < 30; h++) {
+      const grid = new Grid(w, h);
+      drawKeyMenu(grid, t, 'Ctrl+Space');
+      for (const { x, y, w: aw, h: ah } of grid.areas) assert.ok(x >= 0 && y >= 0 && x + aw <= w && y + ah <= h - 1, `${w}x${h}`);
+      const text = grid.chars.join('');
+      if (text.trim()) assert.match(text, /new session|new se|new…|new/);
+    }
+  }
 });

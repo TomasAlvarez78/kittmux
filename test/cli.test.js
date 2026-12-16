@@ -615,6 +615,35 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   await s.quits();
 });
 
+test('the command key shows what can follow, and the keys can be clicked', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02');
+  await s.sees(/╭─ Ctrl\+B, then ─+╮[^│]*\n[^]*c {4}new session[^]*\? {4}all keys/);
+  await s.keys('\x1b');
+  await sleep(150);
+  assert.doesNotMatch(s.screen(), /split to the right/);
+  await s.keys('\x02', 'v');
+  await s.sees(/New session ─/);
+  assert.doesNotMatch(s.screen(), /split to the right/);
+  await s.keys('\x1b');
+  await sleep(100);
+  await s.keys('\x02');
+  await s.sees(/split to the right/);
+  await s.click('settings');
+  await s.sees(/Show the key reminder/);
+  await s.keys('\x1b');
+  await sleep(100);
+  // A click beside the keys only closes the box.
+  await s.keys('\x02');
+  await s.sees(/split to the right/);
+  await s.click('go to a session');
+  await sleep(100);
+  assert.doesNotMatch(s.screen(), /split to the right/);
+  await s.quits();
+});
+
 test('everything clickable works', unix, async () => {
   const { open } = setup();
   const s = open('shell');
