@@ -5,7 +5,7 @@ import {
   drawKeyMenu,
 } from '../ui/dialogs/index.js';
 import { drawCat, meow, setKittyMode } from '../ui/cats.js';
-import { lineKey } from '../ui/editing.js';
+import { lineKey } from '../terminal/editing-keys.js';
 import { InputParser, encode, keyName } from '../terminal/input.js';
 import { KEYS_OFF, KEYS_ON } from '../terminal/keys.js';
 import * as layout from './layout.js';

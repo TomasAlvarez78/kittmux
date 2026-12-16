@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { drawCat, meow } from '../cats.js';
-import { characters, editAction, step, wordStep } from '../editing.js';
+import { editAction } from '../../terminal/editing-keys.js';
+import { characters, step, wordStep } from '../line.js';
 import { readText, stampOf } from '../../system/files.js';
 import { fit, textWidth } from '../render.js';
 

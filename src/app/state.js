@@ -5,6 +5,7 @@ import { findAgent } from '../agents/index.js';
 import { CONVERSATION } from '../agents/shared/history.js';
 import { leaves } from './layout.js';
 import { stateDir } from '../system/platform.js';
+import { cleanName } from '../system/text.js';
 
 const VERSION = 2;
 
@@ -14,9 +15,6 @@ function isLayout(node) {
   return ['row', 'col'].includes(node.dir) && node.ratio > 0 && node.ratio < 1
     && isLayout(node.a) && isLayout(node.b);
 }
-
-/** Tidies a workspace name. Returns '' if nothing usable is left. */
-export const cleanName = (name) => name.replace(/\p{Cc}/gu, '').trim().slice(0, 40);
 
 function checkWorkspace(w) {
   if (!Number.isInteger(w?.id) || !Array.isArray(w.panes)) throw new Error('bad workspace');

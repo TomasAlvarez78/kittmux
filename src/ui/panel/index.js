@@ -3,9 +3,9 @@ import { History, calendar, lastDays, showAmount } from '../../agents/shared/act
 import { agents } from '../../agents/index.js';
 import { listFolder, readText, showFolder, stampOf } from '../../system/files.js';
 import { keyName } from '../../terminal/input.js';
-import { editAction } from '../editing.js';
+import { editAction } from '../../terminal/editing-keys.js';
 import { Note } from '../note/index.js';
-import { tidy } from '../../agents/shared/history.js';
+import { tidy } from '../../system/text.js';
 import { SETTINGS } from '../../system/settings.js';
 import { locateTool } from '../../system/tools.js';
 import { wrap } from '../markdown.js';

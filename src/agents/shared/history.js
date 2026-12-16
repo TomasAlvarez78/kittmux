@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readFrom } from './plans.js';
+import { tidy } from '../../system/text.js';
 
 export const CONVERSATION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -98,9 +99,6 @@ const list = (folder) => {
     return []; // Not used yet.
   }
 };
-
-/** One line of plain text for a title. */
-export const tidy = (text) => (typeof text === 'string' ? text.slice(0, 500).replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 200) : '');
 
 const isFolder = (folder) => typeof folder === 'string' && path.isAbsolute(folder)
   && fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { tidy, yamlValue } from './history.js';
+import { tidy } from '../../system/text.js';
+import { yamlValue } from './history.js';
 import { antigravityConversation, readFrom } from './plans.js';
 
 const MAX_READ = 64 * 1024 * 1024; // Of a log never read before.

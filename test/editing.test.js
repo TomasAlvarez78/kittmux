@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Line, editAction, lineKey } from '../src/ui/editing.js';
+import { editAction, lineKey } from '../src/terminal/editing-keys.js';
+import { Line } from '../src/ui/line.js';
 import { usualKey } from '../src/terminal/keys.js';
 
 const key = (raw) => ({ type: 'key', ...usualKey(raw) });

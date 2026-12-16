@@ -7,7 +7,7 @@ import { detect } from '../terminal/detect.js';
 import { resolveShell } from '../system/launch.js';
 import { nameFrom } from '../agents/shared/names.js';
 import { Session } from '../terminal/session.js';
-import { cleanName } from './state.js';
+import { cleanName } from '../system/text.js';
 import { Talk } from '../agents/shared/talk.js';
 import { resolveTool } from '../system/tools.js';
 

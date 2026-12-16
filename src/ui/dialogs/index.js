@@ -8,8 +8,9 @@ import { fit, textWidth } from '../render.js';
 import { SETTINGS } from '../../system/settings.js';
 import { ago } from '../sidebar.js';
 import { drawCat, meow } from '../cats.js';
-import { Line, editAction } from '../editing.js';
-import { cleanName } from '../../app/state.js';
+import { editAction } from '../../terminal/editing-keys.js';
+import { cleanName } from '../../system/text.js';
+import { Line } from '../line.js';
 import { locateTool, toolAt } from '../../system/tools.js';
 
 /**

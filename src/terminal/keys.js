@@ -1,4 +1,4 @@
-import { commandKey } from '../ui/editing.js';
+import { commandKey } from './editing-keys.js';
 
 /*
  * Terminals with the kitty keyboard protocol can tell Ctrl+Enter and Shift+Enter from Enter, but
