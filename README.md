@@ -29,7 +29,7 @@ Press **Ctrl+B**, let go, then press one of these. Ctrl+B itself can be changed 
 | Key | Action |
 |---|---|
 | `c` | New session |
-| `v` / `-` | New session to the right / below |
+| `v` / `-` | Split: new session to the right / below. You can still change it after picking the tool |
 | `h j k l` or arrows | Move between panes |
 | `1` to `9` | Go to a session |
 | `o` | Go to the next session that needs you |
@@ -52,6 +52,14 @@ Each workspace has its own name, folder, panes and layout. Use them to keep diff
 Hidden workspaces keep running, and the sidebar shows which ones need you; `o` goes there. When kittmux starts,
 only the workspace you last used starts its sessions. The others start when you first open them.
 
+## Waiting sessions
+
+**Waiting**, at the bottom of the sidebar, lists the AI sessions of every workspace that aren't doing anything:
+those waiting for you, then done, then idle, the longest wait first. Click one to go to it. The time counts from
+when it stopped or asked, or from when kittmux started it. Workspaces you haven't opened yet aren't included.
+Below it is a reminder of the main keys. Both can be switched off in the settings, and make way for workspaces
+and sessions when the window is low.
+
 ## Choosing a folder
 
 Type a path or browse: up and down highlight a folder, right goes into it, left goes up, Tab completes a name.
@@ -68,9 +76,14 @@ hides it.
 - **Plan:** the plan written by the session's tool, updated as it changes. Works with Claude Code, Copilot and
   Antigravity. Antigravity doesn't say which conversation a session is in, so with two of them in one folder you
   see the plan of the one used last. After `/clear`, Claude and Copilot may still show the earlier plan.
-- **Usage:** how much of each tool's limits is used. Copilot only records credits used on this computer, not your
+- **Usage:** how much of each tool's limits is used (not what's left). Copilot only records credits used on this computer, not your
   remaining allowance. Codex isn't supported yet. Read when you open it, when you press `r`, and every 5 minutes
   while it's open.
+  - **Daily activity:** one square per day, brighter on busier days, on a separate scale for each tool. Click one to
+    see its amount. Claude and Antigravity count tokens: sent, stored in the cache and written, but not those read
+    again from the cache. Copilot counts credits. It covers this computer only, from the logs the tools still have.
+    kittmux keeps the daily totals, so they stay after the tools delete old logs. Antigravity's format isn't
+    documented, so an update to it may stop its graph.
 
 ## Mouse
 
@@ -120,10 +133,12 @@ Closing kittmux stops everything in it. The next start reopens the same workspac
 - The **Usage** tab runs `claude --safe-mode -p /usage` and `agy usage`, which contact their own services. It can be
   switched off in the settings. On macOS, alerts run `afplay`. kittmux starts nothing else by itself.
 - The side panel only reads. It looks in the session's folder, and for plans and usage in the folders where the
-  tools keep their own files. It never reads login details.
+  tools keep their own files. For daily activity it goes through their conversation logs and keeps only
+  dates and amounts. It never reads login details.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
-- Saves only settings, workspace names, the layout, folders, tool names and conversation ids, never what was on screen:
+- Saves only settings, workspace names, the layout, folders, tool names, conversation ids and how much each tool was
+  used per day (`usage.json`), never what was on screen or in a conversation:
   `%LOCALAPPDATA%\kittmux` on Windows, `~/.local/state/kittmux` elsewhere.
 - Programs in a pane can copy to your clipboard, as they can in most terminals. They can't read it through kittmux.
 - Dependencies: `node-pty` (Microsoft, MIT; includes native code that opens the terminals),
