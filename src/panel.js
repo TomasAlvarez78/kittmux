@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { History, calendar, lastDays, showAmount } from './activity.js';
 import { agents } from './agents/index.js';
 import { listFolder, readText, showFolder, stampOf } from './files.js';
 import { keyName } from './input.js';
@@ -273,8 +274,10 @@ class Plan {
 class Usage {
   #reading = false;
 
-  constructor(onChange) {
+  constructor(onChange, store) {
     this.onChange = onChange;
+    this.history = new History(store);
+    this.chosen = null; // The day clicked in a graph, as { agent, day }.
     this.tools = [];
     this.read = 0;
     this.scroll = 0;
@@ -292,8 +295,8 @@ class Usage {
     this.read = Date.now();
     const old = new Map(this.tools.map((tool) => [tool.agent, tool]));
     this.tools = agents.filter((a) => a.usage && findExecutable(a.command))
-      .map((agent) => old.get(agent) ?? { agent, groups: [], problem: '' });
-    await Promise.all(this.tools.map(async (tool) => {
+      .map((agent) => old.get(agent) ?? { agent, groups: [], problem: '', dailyProblem: '' });
+    const limits = async (tool) => {
       try {
         tool.groups = await tool.agent.usage();
         tool.problem = '';
@@ -302,11 +305,20 @@ class Usage {
       }
       tool.done = true;
       this.onChange();
-    }));
+    };
+    const daily = async (tool) => {
+      try {
+        this.history.add(tool.agent.id, await tool.agent.daily());
+        tool.dailyProblem = '';
+      } catch {
+        tool.dailyProblem = 'Couldn\'t read daily use';
+      }
+      this.onChange();
+    };
+    await Promise.all(this.tools.flatMap((tool) => [daily(tool), limits(tool)]));
     this.#reading = false;
     this.onChange();
   }
-
   key(name) {
     if (name === 'r') this.update();
     else if (name === 'up' || name === 'k') this.scroll--;
@@ -314,11 +326,11 @@ class Usage {
   }
 
   wheel(lines) {
-    this.scroll += Math.sign(lines);
+    this.scroll += lines;
   }
 
   get hint() {
-    return `${this.#reading ? 'Reading…' : 'r read again'} · Esc session`;
+    return `${this.#reading ? 'Reading…' : 'r read again'} · ↑↓ scroll · Esc session`;
   }
 
   draw(grid, t, { x, y, w, h }) {
@@ -349,12 +361,64 @@ class Usage {
       add();
     }
     if (!this.tools.length) add(['No AI tools found', t.dim]);
-    else if (this.read) add([`Read at ${new Date(this.read).toLocaleTimeString([], { timeStyle: 'short' })}`, t.dim]);
+    else {
+      add(['DAILY ACTIVITY', t.dim]);
+      for (const tool of this.tools) {
+        this.#graph(tool, t, w, add);
+        add();
+      }
+    }
+    if (this.tools.length && this.read) add([`Read at ${new Date(this.read).toLocaleTimeString([], { timeStyle: 'short' })}`, t.dim]);
     this.scroll = Math.max(0, Math.min(this.scroll, lines.length - h));
     lines.slice(this.scroll, this.scroll + h).forEach((parts, i) => {
       let at = x;
-      for (const [text, style] of parts) at = grid.text(at, y + i, text, style, Math.max(0, x + w - at));
+      for (const [text, style, target] of parts) {
+        const from = at;
+        at = grid.text(at, y + i, text, style, Math.max(0, x + w - at));
+        if (target) grid.area(from, y + i, at - from, 1, { type: 'panel', day: target });
+      }
     });
+  }
+
+  /** Shows the amount of a day, or stops showing it. */
+  choose(day) {
+    this.chosen = this.#isChosen(day) ? null : day;
+  }
+
+  #isChosen({ agent, day }) {
+    return this.chosen?.agent === agent && this.chosen.day === day;
+  }
+
+  /** One tool's use per day: a row for each weekday and a column for each week. */
+  #graph({ agent, dailyProblem }, t, w, add) {
+    const { unit } = agent;
+    const days = this.history.days(agent.id);
+    add([agent.name, t.strong], [` · ${unit}`, t.dim]);
+    if (dailyProblem) add([dailyProblem, t.error]);
+    if (!Object.keys(days).length) {
+      if (!dailyProblem) add([this.#reading ? 'Reading…' : 'Nothing recorded on this computer yet', t.dim]);
+      return;
+    }
+    const { weeks, months } = calendar(days, Math.max(1, Math.min(53, Math.floor((w - 4) / 2))));
+    let header = '';
+    for (const [column, name] of months) header = header.padEnd(column * 2) + name;
+    add(['    ', t.dim], [header, t.dim]);
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach((name, d) => {
+      add([`${name} `, t.dim], ...weeks.map((week) => {
+        const { day, level } = week[d];
+        if (level === null) return ['  ', t.text];
+        const target = { agent, day };
+        const style = level ? t.shades[level - 1] : t.dim;
+        return [`${level ? '■' : '·'} `, this.#isChosen(target) ? `${style};7` : style, target];
+      }));
+    });
+    const amount = (n) => showAmount(n, unit);
+    add([`Today ${amount(lastDays(days, 1))} · 7 days ${amount(lastDays(days, 7))}`, t.text]);
+    if (this.chosen?.agent === agent) {
+      const { day } = this.chosen;
+      const date = new Date(`${day}T12:00`).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+      add([`${date}: `, t.strong], [`${amount(days[day] ?? 0)} ${unit}`, t.strongAccent]);
+    } else add(['Less · ', t.dim], ...t.shades.map((style) => ['■ ', style]), ['More', t.dim]);
   }
 }
 
@@ -367,7 +431,7 @@ export class Panel {
   #lastClick = { time: 0 };
 
   /** `onChange` asks for a redraw, `onCopy(text)` copies. */
-  constructor({ settings, onChange, onCopy }) {
+  constructor({ settings, store, onChange, onCopy }) {
     this.settings = settings;
     this.onChange = onChange;
     this.onCopy = onCopy;
@@ -375,7 +439,7 @@ export class Panel {
     this.focused = false;
     this.wide = false; // Covers the sessions, until it's left.
     this.visible = true; // Nothing is read while it's hidden.
-    this.#usage = new Usage(onChange);
+    this.#usage = new Usage(onChange, store);
   }
 
   /** The tabs the settings allow. */
@@ -466,6 +530,7 @@ export class Panel {
     if (target.close) this.close();
     else if (target.tab) this.show(target.tab);
     else if (target.back) this.view?.back?.();
+    else if (target.day) this.view?.choose?.(target.day);
     else if (target.plan) this.view?.step?.(target.plan);
     else if (target.row !== undefined) this.view?.open?.(target.row);
     else if (target.viewer) return this.#select(event, target);

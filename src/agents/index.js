@@ -1,3 +1,4 @@
+import { antigravityDaily, claudeDaily, copilotDaily } from '../activity.js';
 import { antigravityPlans, claudePlans, copilotPlans } from '../plans.js';
 import { antigravityUsage, claudeUsage, copilotUsage } from '../usage.js';
 import antigravity from './rules/antigravity.js';
@@ -22,7 +23,8 @@ const copilotWrapped = {
  *                         same tool and folder, so "latest conversation" would be ambiguous
  *   help, expects         let doctor confirm the installed version has those flags
  *   plans(session)        finds its plans: { plans: [{ file, changed }], note }, newest first
- *   usage()               reads how much was used (see usage.js)
+ *   usage()               reads how much of its limits was used (see usage.js)
+ *   daily(), unit         reads how much was used per day, and in what (see activity.js)
  */
 export const agents = [
   {
@@ -30,14 +32,14 @@ export const agents = [
     start: (id) => ['--session-id', id],
     resume: (id) => ['--resume', id],
     help: ['--help'], expects: ['--session-id', '--resume'],
-    plans: claudePlans, usage: claudeUsage,
+    plans: claudePlans, usage: claudeUsage, daily: claudeDaily, unit: 'tokens',
   },
   {
     id: 'copilot', name: 'Copilot CLI', command: 'copilot', rules: [...copilot, copilotWrapped],
     start: (id) => ['--session-id', id],
     resume: (id) => ['--session-id', id],
     help: ['--help'], expects: ['--session-id'],
-    plans: copilotPlans, usage: copilotUsage,
+    plans: copilotPlans, usage: copilotUsage, daily: copilotDaily, unit: 'credits',
   },
   {
     id: 'codex', name: 'Codex CLI', command: 'codex', rules: codex,
@@ -51,7 +53,7 @@ export const agents = [
     resume: (id, shared) => (shared ? [] : ['--continue']),
     sharedHint: 'Two Antigravity panes share this folder: type /resume to pick a conversation',
     help: ['--help'], expects: ['--continue'],
-    plans: antigravityPlans, usage: antigravityUsage,
+    plans: antigravityPlans, usage: antigravityUsage, daily: antigravityDaily, unit: 'tokens',
   },
 ];
 

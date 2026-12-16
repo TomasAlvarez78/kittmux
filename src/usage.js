@@ -1,13 +1,10 @@
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
-import readline from 'node:readline';
+import { copilotDaily, lastDays, showAmount } from './activity.js';
 import { resolveCommand } from './launch.js';
 
 const TIMEOUT = 20_000;
 const MAX_OUTPUT = 1024 * 1024;
-const DAY = 24 * 60 * 60 * 1000;
 
 const running = new Set();
 
@@ -103,38 +100,9 @@ export async function antigravityUsage() {
   return parseAntigravity(await run('agy', ['usage', '--json']));
 }
 
-/** Adds up the credits in Copilot's own logs, which cover this computer only. */
+/** Copilot has no command for this, so these are the credits in its logs on this computer. */
 export async function copilotUsage(now = Date.now()) {
-  const home = process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');
-  const sessions = path.join(home, 'session-state');
-  const midnight = new Date(now).setHours(0, 0, 0, 0);
-  const seen = new Set();
-  let today = 0;
-  let week = 0;
-  let names = [];
-  try {
-    names = await fs.promises.readdir(sessions);
-  } catch { /* Not used yet. */ }
-  for (const name of names) {
-    const file = path.join(sessions, name, 'events.jsonl');
-    const stat = await fs.promises.stat(file).catch(() => null);
-    if (!stat?.isFile() || stat.mtimeMs < now - 7 * DAY) continue;
-    const input = fs.createReadStream(file);
-    const lines = readline.createInterface({ input, crlfDelay: Infinity });
-    for await (const line of lines) {
-      if (!line.includes('"session.usage_record"')) continue;
-      try {
-        const { type, id, timestamp, data } = JSON.parse(line);
-        const credits = data.usage.copilotUsage.totalNanoAiu / 1e9;
-        const time = Date.parse(timestamp);
-        const key = data.usage.accounting?.usageId ?? id;
-        if (type !== 'session.usage_record' || !Number.isFinite(credits) || !(time >= now - 7 * DAY) || (key && seen.has(key))) continue;
-        seen.add(key);
-        week += credits;
-        if (time >= midnight) today += credits;
-      } catch { /* Still being written, or without credits. */ }
-    }
-  }
-  const show = (n) => `${n === 0 ? 0 : n < 0.01 ? '<0.01' : n.toFixed(n < 10 ? 2 : 0)} credits`;
-  return [{ name: 'Copilot · this computer only', rows: [{ label: 'Today', text: show(today) }, { label: '7 days', text: show(week) }] }];
+  const days = await copilotDaily();
+  const row = (label, n) => ({ label, text: `${showAmount(lastDays(days, n, now), 'credits')} credits` });
+  return [{ name: 'Copilot · this computer only', rows: [row('Today', 1), row('7 days', 7)] }];
 }

@@ -54,7 +54,7 @@ test('every theme and accent defines the same styles', () => {
     for (const [accent] of SETTINGS.accent.options) {
       const t = createTheme(theme, accent);
       assert.deepEqual(shape(t), expected);
-      for (const area of Object.values(t)) for (const s of Object.values(area)) assert.match(s, /^[\d;]*$/);
+      for (const area of Object.values(t)) for (const s of Object.values(area).flat()) assert.match(s, /^[\d;]*$/);
     }
   }
 });

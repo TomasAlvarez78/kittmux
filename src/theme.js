@@ -27,6 +27,12 @@ const TERMINAL_ACCENTS = { theme: 34, blue: 34, purple: 35, green: 32, orange: 3
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(';');
 
+/** A colour `part` of the way from one to another. */
+const mix = (from, to, part) => `#${[1, 3, 5].map((i) => {
+  const [a, b] = [from, to].map((hex) => parseInt(hex.slice(i, i + 2), 16));
+  return Math.round(a + (b - a) * part).toString(16).padStart(2, '0');
+}).join('')}`;
+
 /**
  * Returns the styles for each part of the window: { main, sidebar, dialog, bar, terminal }.
  * Styles are SGR parameters. `terminal` has only text, dim and error.
@@ -38,6 +44,7 @@ export function createTheme(name, accent = 'theme') {
     const area = {
       text: '', strong: '1', dim: '2', border: '2', accent: `${a}`, strongAccent: `1;${a}`,
       working: '33', waiting: '1;31', done: '1;32', error: '31', note: '33',
+      shades: [22, 28, 34, 40].map((n) => `38;5;${n}`), // From a quiet day to a busy one.
     };
     const bar = Object.fromEntries(Object.keys(area).map((k) => [k, '7']));
     return { main: area, sidebar: area, dialog: area, bar, terminal };
@@ -48,6 +55,7 @@ export function createTheme(name, accent = 'theme') {
     return {
       text: fg(p.text), strong: fg(p.text, '1;'), dim: fg(p.dim), border: fg(p.border), accent: fg(a), strongAccent: fg(a, '1;'),
       working: fg(p.working), waiting: fg(p.waiting, '1;'), done: fg(p.done, '1;'), error: fg(p.waiting), note: fg(p.working),
+      shades: [0.35, 0.55, 0.77, 1].map((part) => fg(mix(bg, p.done, part))),
     };
   };
   const main = build(p.main);

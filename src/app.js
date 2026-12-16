@@ -58,7 +58,7 @@ export class App {
     this.stdin = stdin;
     this.stdout = stdout;
     this.alerts = new Alerts(stdout);
-    this.panel = new Panel({ settings, onChange: () => this.#draw(), onCopy: (text) => this.#copyText(text) });
+    this.panel = new Panel({ settings, store, onChange: () => this.#draw(), onCopy: (text) => this.#copyText(text) });
   }
 
   /** Runs until the user quits. `open` is a tool to start straight away. */

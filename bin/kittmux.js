@@ -35,6 +35,8 @@ async function main(args) {
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('kittmux needs an interactive terminal');
 
+  // Node's own notices, such as one about its SQLite reader, would be printed over the screen.
+  process.removeAllListeners('warning');
   const store = new Store();
   const other = store.lock();
   if (other && !fresh) {

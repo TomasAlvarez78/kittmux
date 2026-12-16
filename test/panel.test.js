@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { dayOf } from '../src/activity.js';
 import { Panel } from '../src/panel.js';
 import { Grid } from '../src/render.js';
 import { Settings } from '../src/settings.js';
@@ -13,7 +14,7 @@ const t = createTheme('terminal').main;
 const make = (files = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kittmux-test-'));
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
-  const panel = new Panel({ settings: new Settings({ dir, write() {} }), onChange() {}, onCopy() {} });
+  const panel = new Panel({ settings: new Settings({ dir, write() {} }), store: { dir, write() {} }, onChange() {}, onCopy() {} });
   panel.follow({ pane: null, cwd: dir, shared: false });
   return panel;
 };
@@ -74,4 +75,31 @@ test('every tab stays inside its area at any size', () => {
   panel.show('plan');
   check();
   panel.close();
+});
+
+test('the daily graph fits any width, and a click on a day shows its amount', () => {
+  const panel = make();
+  panel.tab = 'usage'; // Without reading any usage.
+  const usage = panel.view;
+  const agent = { id: 'x', name: 'Tool', unit: 'tokens' };
+  usage.tools = [{ agent, groups: [], problem: '', dailyProblem: '' }];
+  assert.match(draw(panel, 50, 30).join('\n'), /Nothing recorded/);
+  const today = dayOf(Date.now());
+  usage.history.add('x', { [today]: 4_000_000 });
+  for (let w = 8; w < 130; w++) {
+    const rows = draw(panel, w, 30);
+    for (const r of rows) assert.deepEqual([r[0], r.at(-1)], [' ', ' '], `${w}`);
+    if (w >= 12) assert.equal(rows.join('').match(/■/g).length, 1 + (rows.join('').match(/Less · (■ ?)*/)?.[0].match(/■/g)?.length ?? 0), `${w}`);
+  }
+  const grid = new Grid(50, 30);
+  panel.draw(grid, t, { x: 0, y: 0, w: 50, h: 30 }, true);
+  let spot;
+  for (let y = 0; y < 30; y++) for (let x = 0; x < 50; x++) if (grid.hit(x, y)?.day?.day === today) spot ??= [x, y];
+  assert.equal(grid.chars[spot[1] * 50 + spot[0]], '■');
+  panel.mouse({ ...press, x: spot[0], y: spot[1] }, grid.hit(...spot));
+  assert.match(draw(panel, 50, 30).join('\n'), /: 4\.0M tokens/);
+  panel.mouse(press, grid.hit(...spot));
+  assert.doesNotMatch(draw(panel, 50, 30).join('\n'), /: 4\.0M tokens/);
+  usage.tools[0].dailyProblem = 'Couldn\'t read daily use';
+  assert.match(draw(panel, 50, 30).join('\n'), /Couldn't read daily use[^]*Mon/);
 });
