@@ -12,7 +12,16 @@ node bin/kittmux.js doctor     # check that it works on this computer
 node bin/kittmux.js
 ```
 
-To type just `kittmux` from any folder, run `npm link` here once.
+To type just `kittmux` from any folder, run `npm link` here once. On Windows Terminal, do the
+[setup below](#before-using-it-in-windows-terminal) first.
+
+| Command | What it does |
+|---|---|
+| `kittmux` | Reopens your saved sessions |
+| `kittmux claude` | The same, plus a new session in this folder (`copilot`, `codex`, `agy` and `shell` work too; `gemini` also opens Antigravity) |
+| `kittmux --fresh` | Starts empty. The previous layout is kept as `state.previous.json` |
+| `kittmux doctor` | Checks Node, terminal support and your AI tools |
+| `kittmux doctor --keys` | Shows what each key press and click sends |
 
 ### Before using it in Windows Terminal
 
@@ -31,14 +40,6 @@ looks off-centre. To fix that, do this once:
 
 This applies to every tab, not just kittmux. The background is the one of the Catppuccin Mocha theme. For the others,
 use `#1A1B26` (Tokyo Night), `#282828` (Gruvbox) or `#2E3440` (Nord).
-
-| Command | What it does |
-|---|---|
-| `kittmux` | Reopens your saved sessions |
-| `kittmux claude` | The same, plus a new session in this folder (`copilot`, `codex`, `agy` and `shell` work too; `gemini` also opens Antigravity) |
-| `kittmux --fresh` | Starts empty. The previous layout is kept as `state.previous.json` |
-| `kittmux doctor` | Checks Node, terminal support and your AI tools |
-| `kittmux doctor --keys` | Shows what each key press and click sends |
 
 ## Keys
 
