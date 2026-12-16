@@ -669,6 +669,25 @@ test('it offers to restart when its code changes, and only if the new code works
   await s.quits();
 });
 
+test('kitty mode has cats, but not in sessions or the clipboard', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.click('⚙ Settings');
+  await s.choose('Kitty mode');
+  await s.keys('l', '\x1b');
+  await s.sees(/\+ Mew session[^]*-\.-[^]*╭─ Ctrl/);
+  await s.keys(...'echo working idle $((1+1))', '\r');
+  await s.sees(/│working idle 2/);
+  await s.drag([s.at('working idle 2')[0], s.at('working idle 2')[1]], [s.at('working idle 2')[0] + 13, s.at('working idle 2')[1]]);
+  assert.equal(s.clipboard, 'working idle 2');
+  await s.keys('\x02', 'x');
+  await sleep(200);
+  if (/Are you sure/.test(s.screen())) await s.keys('y');
+  await s.sees(/o\.o[^]*No sessions yet, meow/);
+  await s.quits();
+});
+
 test('the usage panel reads each tool, and copes when one fails', unix, async () => {
   const { dir, open } = setup();
   const result = 'You are using your subscription\n\nCurrent session: 34% used · 3h of 5h · resets Dec 15 at 9:40pm (America/Cordoba)\nCurrent week (all models): 95% used · day 6 of 7 · resets Dec 17 at 3pm (America/Cordoba)\n\nLast 24h · 395 requests · 7 sessions';
@@ -1103,7 +1122,8 @@ test('settings apply at once and survive a restart', unix, async () => {
   await s.keys('l');
   await s.sees(/❯ Theme +‹ Catppuccin Mocha ›/);
   assert.equal(saved().theme, 'catppuccin-mocha');
-  await s.keys('j', 'j', 'l', '\x1b');
+  await s.choose('Command key');
+  await s.keys('l', '\x1b');
   await s.sees(/Ctrl\+A then \?/);
   const checkColours = () => {
     assert.equal(cell(s, 1, 1).getBgColor(), 0x181825); // Sidebar: Mantle

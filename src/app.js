@@ -4,6 +4,7 @@ import {
   Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
   drawKeyMenu,
 } from './dialogs.js';
+import { drawCat, meow, setKittyMode } from './cats.js';
 import { lineKey } from './editing.js';
 import { InputParser, encode, keyName } from './input.js';
 import { KEYS_OFF, KEYS_ON } from './keys.js';
@@ -68,6 +69,7 @@ export class App {
     this.stdout = stdout;
     this.alerts = new Alerts(stdout);
     this.updates = new Updates();
+    setKittyMode(settings.get('kittyMode'));
     this.restart = false; // Whether to start again after it ends.
     this.panel = new Panel({ settings, store, onChange: () => this.#draw(), onCopy: (text) => this.#copyText(text) });
   }
@@ -303,7 +305,7 @@ export class App {
     if (this.#inFront && onScreen) return;
     this.alerts.notify({
       id: `kittmux-${ws.id}-${pane.id}`,
-      title: `${pane.name} ${waiting ? 'needs you' : 'has finished'}`,
+      title: `${pane.name} ${meow(waiting ? 'needs you' : 'has finished')}`,
       body: ws.name,
       rang: what !== 'ready' && this.settings.get(waiting ? 'bellWaiting' : 'bellDone'),
     });
@@ -813,6 +815,7 @@ export class App {
     if (key === 'usageTab' && this.panel.tab === 'usage') this.#closePanel();
     if (key === 'bellWaiting' && this.settings.get(key)) this.alerts.play('waiting');
     if (key === 'bellDone' && this.settings.get(key)) this.alerts.play('done');
+    if (key === 'kittyMode') setKittyMode(this.settings.get(key));
     if (key === 'topics') this.#findTopics();
     if (SETTINGS[key].type === 'file') setToolPaths(this.settings.toolPaths());
     if (key === 'theme' || key === 'accent') this.#setTheme();
@@ -960,8 +963,9 @@ export class App {
     }
     if (!order.length && !this.#dialog) {
       const { x, w, h } = this.#area();
-      const text = 'No sessions. Press c to start one, or q to quit.';
+      const text = meow('No sessions. Press c to start one, or q to quit.');
       grid.text(x + Math.max(0, Math.floor((w - text.length) / 2)), Math.floor(h / 2), text, this.#theme.terminal.dim, w);
+      drawCat(grid, this.#theme.terminal.text, { x, y: 0, w: Math.floor(w / 2) + 4, h: Math.floor(h / 2) - 1 });
     }
     if (this.#sidebarWidth) {
       drawSidebar(grid, {
@@ -996,7 +1000,8 @@ export class App {
     const pane = this.#active.panes.get(id);
     const on = id === this.#active.focused && !this.panel.focused;
     const t = this.#theme.main;
-    const { icon, label, style } = STATUS[pane.status];
+    const { icon, style } = STATUS[pane.status];
+    const label = meow(STATUS[pane.status].label);
     const right = rect.x + rect.w;
     for (let x = rect.x; x < right; x++) grid.set(x, rect.y, '─', on ? t.accent : t.border);
     let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, on ? t.strongAccent : t.text, rect.w);

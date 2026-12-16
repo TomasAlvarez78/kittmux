@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { drawCat, meow } from './cats.js';
 import { characters, editAction, step, wordStep } from './editing.js';
 import { readText, stampOf } from './files.js';
 import { fit, textWidth } from './render.js';
@@ -442,7 +443,8 @@ export class Note {
         grid.cursor = { x: x + Math.min(w - 1, textWidth(line.slice(row.start, this.at).replaceAll('\t', ' '))), y: top + i };
       }
     }
-    if (!this.stamp && !this.text) grid.text(x, top + (focused ? 1 : 0), fit('Write what\'s left to do in this folder.', w), t.dim);
+    if (!this.stamp && !this.text) grid.text(x, top + (focused ? 1 : 0), fit(meow('Write what\'s left to do in this folder.'), w), t.dim);
+    if (!this.stamp && !this.text && room > 5) drawCat(grid, t.accent, { x, y: top, w, h: room }, 'stretching');
   }
 }
 

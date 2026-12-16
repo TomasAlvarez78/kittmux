@@ -1,3 +1,4 @@
+import { drawCat, meow } from './cats.js';
 import { fit, textWidth } from './render.js';
 
 /** Status icon, label and the name of its style in the theme. */
@@ -124,7 +125,15 @@ export function drawSidebar(grid, {
   }
   if (waiting.length && free >= Math.min(3, waiting.length + 1)) {
     const rows = free >= full ? full : Math.min(free, waiting.length + 1);
-    drawWaiting(grid, t, { y: bottom - rows, rows, width: inner, list: waiting, now });
+    bottom -= rows;
+    free -= rows;
+    drawWaiting(grid, t, { y: bottom, rows, width: inner, list: waiting, now });
+  }
+
+  if (free > 3) {
+    const busy = active.count('working') > 0;
+    const pose = waiting.some(({ pane }) => pane.status === 'waiting') ? 'asking' : busy ? 'sitting' : 'asleep';
+    drawCat(grid, t.accent, { x: 1, y: bottom - 3, w: inner - 3, h: 3 }, pose);
   }
 
   // Five rows are headings, buttons and a gap. Sessions get at least half of the rest.
@@ -142,7 +151,7 @@ export function drawSidebar(grid, {
     line(y, textAt, text, t[style]);
     y++;
   }
-  line(y, 1, '+ New workspace', t.dim);
+  line(y, 1, meow('+ New workspace'), t.dim);
   grid.area(0, y, inner, 1, { type: 'newWorkspace' });
   y += 2;
 
@@ -161,13 +170,13 @@ export function drawSidebar(grid, {
     line(y, 1, `${first + i + 1}`, on ? t.strongAccent : t.dim);
     line(y, 4, icon, t[style]);
     line(y, 6, fit(pane.title, inner - 6), on ? t.strong : t.text);
-    let end = label ? line(y + 1, 6, `${label} `, t[style]) : 6;
+    let end = label ? line(y + 1, 6, `${meow(label)} `, t[style]) : 6;
     if (pane.title !== pane.name) end = line(y + 1, end, `${pane.agent?.short ?? pane.name} · `, t.dim);
     if (inner - end > 3) line(y + 1, end, pane.folder, t.dim);
     y += 2;
   });
-  line(y, 1, '+ New session', t.dim);
+  line(y, 1, meow('+ New session'), t.dim);
   grid.area(0, y, inner, 1, { type: 'newSession' });
-  line(++y, 1, '↺ History', t.dim);
+  line(++y, 1, meow('↺ History'), t.dim);
   if (y < height) grid.area(0, y, inner, 1, { type: 'history' });
 }

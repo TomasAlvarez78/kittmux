@@ -7,6 +7,7 @@ import { keyName } from './input.js';
 import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
 import { ago } from './sidebar.js';
+import { drawCat, meow } from './cats.js';
 import { Line, editAction } from './editing.js';
 import { cleanName } from './state.js';
 import { locateTool, toolAt } from './tools.js';
@@ -491,7 +492,8 @@ export class Help {
       grid.text(x, y + 1 + i, key, t.strongAccent, 17);
       grid.text(x + 18, y + 1 + i, what, t.text, w - 18);
     });
-    grid.text(x, y + keys.length + 2, 'Any key to close', t.dim, w);
+    grid.text(x, y + keys.length + 2, meow('Any key to close'), t.dim, w);
+    if (grid.rows > keys.length + 4) drawCat(grid, t.accent, { x, y, w, h: 3 }, 'happy');
     grid.area(0, 0, grid.cols, grid.rows, { type: 'dialog', value: true });
   }
 }
