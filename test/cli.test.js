@@ -281,9 +281,9 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   await s.sees(/1 Shell/);
   await s.keys('\x02', 'c', '5');
   await s.sees(/which folder/);
-  await s.sees(/Opens in \S*\/proj │/);
+  await s.sees(/Opens in \S*\/proj *│/);
   await s.click('client a/');
-  await s.sees(/Opens in \S*\/proj\/client a │/);
+  await s.sees(/Opens in \S*\/proj\/client a *│/);
   await s.keys('\x1b[B', '\x1b[B');
   await s.sees(/❯ café\//);
   await s.sees(/Opens in \S*\/client a\/café/);
@@ -292,7 +292,7 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   assert.equal(s.saved().workspaces[0].panes[1].cwd, path.join(dir, 'proj', 'client a', 'café'));
   await s.keys('\x02', 'c', '5', '\x1b[D', '\x1b[D', 'web');
   await s.sees(/ website\//);
-  await s.sees(/No folder at \S*\/web │/);
+  await s.sees(/No folder at \S*\/web *│/);
   await s.keys('\r');
   await s.sees(/That folder doesn't exist/);
   await s.keys('\t', '\r');
@@ -456,6 +456,20 @@ test('the usage panel reads each tool, and copes when one fails', unix, async ()
   await s.quits();
   await sleep(100);
   assert.throws(() => process.kill(stuck, 0));
+
+  // Nothing is asked while the tab doesn't fit, and it's read once it does.
+  fs.writeFileSync(path.join(dir, 'bin', 'agy'), `#!/bin/sh\necho run >> "${dir}/agy-runs"\n`, { mode: 0o755 });
+  const count = runs();
+  const narrow = open();
+  narrow.resize(80, 24);
+  await narrow.sees(/1 Shell/);
+  await sleep(1500);
+  assert.doesNotMatch(narrow.screen(), /Usage/);
+  const hidden = runs();
+  narrow.resize(120, 30);
+  await narrow.sees(/Couldn't read usage/);
+  assert.deepEqual([hidden, runs()], [count, count + 4]);
+  await narrow.quits();
 });
 
 test('everything clickable works', unix, async () => {

@@ -382,17 +382,20 @@ export class Panel {
     return Object.keys(TABS).filter((tab) => tab !== 'usage' || this.settings.get('usageTab'));
   }
 
-  /** Opens the tab saved last time, without taking the keyboard. */
+  /** Opens the tab saved last time, without taking the keyboard. The timer reads what's needed if it's visible. */
   restore(tab) {
     if (!this.tabs.includes(tab)) return;
-    this.show(tab);
-    this.focused = false;
+    this.#open(tab);
+  }
+
+  #open(tab) {
+    this.tab = tab;
+    this.#timer ??= setInterval(() => this.visible && this.view?.refresh() && this.onChange(), CHECK_EVERY).unref();
   }
 
   show(tab) {
-    this.tab = tab;
+    this.#open(tab);
     this.focused = true;
-    this.#timer ??= setInterval(() => this.visible && this.view?.refresh() && this.onChange(), CHECK_EVERY).unref();
     if (tab === 'usage') this.#usage.update(USAGE_FRESH);
     else this.view?.refresh();
   }
