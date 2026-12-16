@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readFrom } from './plans.js';
 
 export const CONVERSATION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -17,6 +18,40 @@ export function claudeCurrent(pid, since) {
   } catch {
     return null; // Not written yet, or another format.
   }
+}
+
+// The log of each running Copilot, by the conversation it was started with.
+const copilotLogs = new Map();
+
+/**
+ * The conversation a running Copilot is in now, or null. It changes with /resume, /clear and /new.
+ * Each Copilot has a log, which notes every conversation it shows (undocumented). Its log is the
+ * one that starts with conversation `first`: on Windows the process number may be another one's.
+ */
+export function copilotCurrent(pid, since, first) {
+  const logs = path.join(process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot'), 'logs');
+  let log = copilotLogs.get(first);
+  if (log?.since !== since) copilotLogs.set(first, log = { since, file: null, read: new Map(), others: new Set(), id: null });
+  const files = log.file ? [log.file] : list(logs).filter((n) => Number(/^process-(\d+)-\d+\.log$/.exec(n)?.[1]) >= since - 2000 && !log.others.has(n));
+  for (const name of files) {
+    const from = log.read.get(name) ?? 0;
+    const added = readFrom(path.join(logs, name), from);
+    if (!added) continue;
+    // Only whole lines count; the last one may still be being written.
+    const end = added.data.lastIndexOf(10) + 1;
+    log.read.set(name, added.size - added.data.length + end);
+    for (const [, id] of added.data.toString('utf8', 0, end).matchAll(/^\S+ \[INFO\] Registering foreground session: (\S+)\r?$/gm)) {
+      if (!CONVERSATION.test(id)) continue;
+      if (!log.file && id !== first) {
+        log.others.add(name); // Another Copilot's, even if it shows this conversation later.
+        break;
+      }
+      log.file = name;
+      log.id = id;
+    }
+    if (log.file) break;
+  }
+  return log.id;
 }
 
 /*

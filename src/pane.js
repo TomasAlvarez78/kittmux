@@ -27,6 +27,7 @@ export class Pane extends EventEmitter {
   #prompted = false;
   #top = null;
   #started = 0;
+  #first = null; // The conversation its program was started with.
 
   constructor({ id, agent = null, cwd, conversation = null, exact = false, label = '' }) {
     super();
@@ -93,6 +94,7 @@ export class Pane extends EventEmitter {
       }
       const command = this.#command(resume, shared);
       const started = this.#started = Date.now();
+      this.#first = this.conversation;
       const session = new Session({ ...command, cwd: this.cwd, cols, rows, colors });
       this.session = session;
       session.on('output', () => {
@@ -129,7 +131,7 @@ export class Pane extends EventEmitter {
   follow() {
     const { session } = this;
     if (!this.agent?.current || !session || session.exitCode !== null) return;
-    const id = this.agent.current(session.pty.pid, this.#started);
+    const id = this.agent.current(session.pty.pid, this.#started, this.#first);
     if (!id || id === this.conversation) return;
     this.conversation = id;
     this.since = 0;

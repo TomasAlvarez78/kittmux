@@ -1,6 +1,6 @@
 import { antigravityDaily, claudeDaily, copilotDaily } from '../activity.js';
 import {
-  antigravityHistory, claudeCurrent, claudeHistory, copilotHistory,
+  antigravityHistory, claudeCurrent, claudeHistory, copilotCurrent, copilotHistory,
 } from '../history.js';
 import { antigravityPlans, claudePlans, copilotPlans } from '../plans.js';
 import { antigravityTalk, claudeTalk, copilotTalk } from '../talk.js';
@@ -28,7 +28,8 @@ const copilotWrapped = {
  *                         `exact` means `id` is surely the tool's own id for it
  *   talk(session)         where what was said in a conversation is, and how to read it (see talk.js)
  *   history()             its recent conversations (see history.js)
- *   current(pid, since)   the conversation a running one is in now, or null if it isn't known
+ *   current(pid, since, first)  the conversation a running one is in now, or null if it isn't known;
+ *                         `first` is the one it was started with
  *   help, expects         let doctor confirm the installed version has those flags
  *   newline               what makes it add a line to the message instead of sending it
  *   plans(session)        finds its plans: { plans: [{ file, changed }], note }, newest first
@@ -50,7 +51,7 @@ export const agents = [
     newline: '\n', talk: copilotTalk,
     start: (id) => ['--session-id', id],
     resume: (id) => ['--session-id', id],
-    history: copilotHistory,
+    current: copilotCurrent, history: copilotHistory,
     help: ['--help'], expects: ['--session-id'],
     plans: copilotPlans, usage: copilotUsage, daily: copilotDaily, unit: 'credits',
   },

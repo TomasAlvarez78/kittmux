@@ -141,8 +141,9 @@ hides it.
   back from a file to the list. Files over 1 MB and files that aren't text aren't shown.
 - **Plan:** the plan written by the session's tool, updated as it changes. Works with Claude Code, Copilot and
   Antigravity. Antigravity doesn't say which conversation a session is in, so with two of them in one folder you
-  see the plan of the one used last, unless you opened them from the history. Claude's plan also follows `/resume` and
-  `/clear`. After those, Copilot may still show the earlier plan.
+  see the plan of the one used last, unless you opened them from the history. Claude's and
+  Copilot's plans also follow `/resume` and `/clear`. For Copilot this comes from its log, which a Copilot update could
+  change; then you'd see the earlier plan.
 - **Prompts:** what you asked in this session's conversation, the newest first. Open one to read it with its answer; left
   and right go to older and newer ones. The session itself doesn't move. Works with Claude Code and Copilot. For
   Antigravity it shows only your prompts, with the same limit as the plan when two share a folder.
@@ -239,8 +240,7 @@ Windows and Linux use the terminal's bell, so it has to be on there.
 
 Closing kittmux stops everything in it. The next start reopens the same workspaces, panes and folders:
 
-- **Claude Code:** each pane continues the conversation it was in, also after `/resume` or `/clear`.
-- **Copilot:** each pane continues its own conversation. If you switched inside Copilot, you may get the original one.
+- **Claude Code, Copilot:** each pane continues the conversation it was in, also after `/resume` or `/clear`.
 - **Anything opened from the history:** continues that same conversation.
 - **Codex, Antigravity:** continue the latest conversation in that folder. If two panes share a folder, Codex
   asks which one and Antigravity starts fresh; type `/resume` to choose.

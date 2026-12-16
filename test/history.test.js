@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { antigravityHistory, claudeCurrent, claudeHistory, copilotHistory } from '../src/history.js';
+import { antigravityHistory, claudeCurrent, claudeHistory, copilotCurrent, copilotHistory } from '../src/history.js';
 import { findAgent } from '../src/agents/index.js';
 import { tempDir } from './temp.js';
 
 const id = '12345678-aaaa-bbbb-cccc-1234567890ab';
+const other = (n) => `${String(n).repeat(8)}-aaaa-bbbb-cccc-1234567890ab`;
 
 test('the conversation a running Claude is in comes from its own note, if it can be trusted', () => {
   const home = process.env.CLAUDE_CONFIG_DIR = tempDir();
@@ -26,6 +27,41 @@ test('the conversation a running Claude is in comes from its own note, if it can
   }
 });
 
+test('the conversation a running Copilot is in comes from its log', () => {
+  const home = process.env.COPILOT_HOME = tempDir();
+  const logs = path.join(home, 'logs');
+  const since = 1_797_000_000_000;
+  const [a, b, c, d] = [1, 2, 3, 4].map(other);
+  const now = (first) => copilotCurrent(1, since, first);
+  const says = (id, what = 'Registering') => `2026-12-16T21:02:57.393Z [INFO] ${what} foreground session: ${id}\n`;
+  const add = (pid, text, at = since + 900) => fs.appendFileSync(path.join(logs, `process-${at}-${pid}.log`), text);
+  assert.equal(now(a), null);
+  fs.mkdirSync(logs);
+  add(5, says(a) + says(d), since - 60_000); // An earlier run of the same conversation.
+  fs.writeFileSync(path.join(logs, '.process-1-2.log.lock'), says(a));
+  assert.equal(now(a), null);
+  // Two in one folder. The other one even shows this one's conversation.
+  add(7, `${says(b)}`);
+  assert.equal(now(a), null);
+  add(7, says(a));
+  assert.equal(now(a), null);
+  add(8, `something\xff\n${says(a)}`);
+  assert.deepEqual([now(a), now(b)], [a, a]);
+  add(8, says(a, 'Unregistering') + says(c).slice(0, -20));
+  assert.equal(now(a), a);
+  add(8, `${says(c).slice(-20)}${says('../../x')}said: ${says(d)}`);
+  assert.equal(now(a), c);
+  add(8, says(d) + says(a).replace('\n', '\r\n'));
+  assert.equal(now(a), a);
+  add(8, says(b));
+  assert.equal(now(a), b);
+  // It keeps the last one known when the log is gone, and a new start forgets it.
+  fs.rmSync(logs, { recursive: true });
+  assert.equal(now(a), b);
+  assert.equal(copilotCurrent(1, since + 5000, a), null);
+  delete process.env.COPILOT_HOME;
+});
+
 const line = (o) => `${JSON.stringify(o)}\n`;
 const put = (file, text, age = 0) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -33,7 +69,6 @@ const put = (file, text, age = 0) => {
   const time = Date.now() / 1000 - age;
   fs.utimesSync(file, time, time);
 };
-const other = (n) => `${String(n).repeat(8)}-aaaa-bbbb-cccc-1234567890ab`;
 
 test('Claude conversations have a title and the folder they started in', () => {
   const home = process.env.CLAUDE_CONFIG_DIR = tempDir();
