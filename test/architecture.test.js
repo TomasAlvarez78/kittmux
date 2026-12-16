@@ -19,7 +19,7 @@ const MAY_USE = {
 // Reading keys is all the screen needs from the terminal. It never opens sessions.
 const KEYS = ['src/terminal/input.js', 'src/terminal/editing-keys.js'];
 const MAX_LINES = 600;
-const TOO_LONG = ['src/app/app.js']; // To be split.
+const TOO_LONG = []; // To be split.
 
 // kittmux has no network, no sockets and nothing in the background. That's its point.
 const NODE = ['child_process', 'crypto', 'events', 'fs', 'module', 'os', 'path', 'sqlite', 'url'];
