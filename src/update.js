@@ -77,10 +77,16 @@ export class Updates {
     // Loads everything without starting it.
     const files = ['app', 'doctor', 'state', 'settings'].map((f) => pathToFileURL(path.join(this.root, 'src', `${f}.js`)).href);
     const code = `for (const f of ${JSON.stringify(files)}) await import(f);process.exit(0)`;
+    const why = await this.#fails(['--check', path.join(this.root, 'bin', 'kittmux.js')])
+      || await this.#fails(['--input-type=module', '-e', code]);
+    return why && `The new version has a mistake, so this one keeps running: ${why}`;
+  }
+
+  /** Runs Node, and returns its error or ''. */
+  #fails(args) {
     return new Promise((resolve) => {
-      execFile(process.execPath, ['--input-type=module', '-e', code], { timeout: 20_000, windowsHide: true, cwd: this.root }, (error, _, stderr) => {
-        const why = /^(\w*Error.*)$/m.exec(stderr)?.[1] ?? 'it doesn\'t start';
-        resolve(error ? `The new version has a mistake, so this one keeps running: ${why}` : '');
+      execFile(process.execPath, args, { timeout: 20_000, windowsHide: true, cwd: this.root }, (error, _, stderr) => {
+        resolve(error ? /^(\w*Error.*)$/m.exec(stderr)?.[1] ?? 'it doesn\'t start' : '');
       });
     });
   }

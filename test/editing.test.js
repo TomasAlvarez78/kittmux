@@ -10,8 +10,9 @@ test('AI tools and shells get the editing keys they know', () => {
   for (const mod of [3, 5]) {
     assert.deepEqual([`\x1b[1;${mod}D`, `\x1b[1;${mod}C`, `\x1b[127;${mod}u`, `\x1b[3;${mod}~`].map((k) => line(k)), ['\x1bb', '\x1bf', '\x1b\x7f', '\x1bd']);
   }
-  assert.deepEqual(['\x1b[1;9D', '\x1b[1;9C', '\x1b[127;9u', '\x1b[3;9~'].map((k) => line(k)), ['\x01', '\x05', '\x15', '\x0b']);
-  assert.deepEqual(['\x1b[1;2D', '\x1b[1;2C', '\x1b[1;2H', '\x1b[1;2F'].map((k) => line(k)), ['\x1b[D', '\x1b[C', '\x01', '\x05']);
+  assert.deepEqual(['\x1b[1;9D', '\x1b[1;9C', '\x1b[127;9u', '\x1b[3;9~'].map((k) => line(k)), ['\x1b[H', '\x1b[F', '\x15', '\x0b']);
+  assert.deepEqual(['\x1b[1;9D', '\x1b[1;9C'].map((k) => line(k, { shell: true })), ['\x01', '\x05']);
+  assert.deepEqual(['\x1b[1;2D', '\x1b[1;2C', '\x1b[1;2H', '\x1b[1;2F'].map((k) => line(k)), ['\x1b[D', '\x1b[C', '\x1b[H', '\x1b[F']);
   // With Caps Lock on.
   assert.equal(line('\x1b[1;67D'), '\x1bb');
   // These have their own meaning in the tools.

@@ -280,6 +280,12 @@ class Prompts {
       grid.text(x, y, !agent ? 'Open an AI session to see its prompts' : agent.talk ? 'Nothing asked yet' : `Not available for ${agent.name}`, t.dim, w);
       return;
     }
+    if (this.shared && !this.pane.exact && this.pane.agent.sharedHint) {
+      grid.text(x, y, `Two ${this.pane.agent.name} sessions share this folder, so this is the one used last`, t.note, w);
+      y += 2;
+      h -= 2;
+      if (h < 1) return;
+    }
     // The newest goes first.
     this.height = h;
     const chosen = n - 1 - this.index;
@@ -684,6 +690,7 @@ export class Panel {
       if (!pane) return new Prompts(null);
       let prompts = this.#prompts.get(pane);
       if (!prompts) this.#prompts.set(pane, prompts = new Prompts(pane));
+      prompts.shared = shared;
       return prompts;
     }
     let view = this.#files.get(cwd);

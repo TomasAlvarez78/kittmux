@@ -314,7 +314,7 @@ export class Note {
     else if (by === 'row' || by === 'page') {
       const rows = this.#wrap(this.#width);
       const i = this.#cursorRow(rows);
-      const column = textWidth(line.slice(rows[i].start, this.at));
+      const column = widthOf(line.slice(rows[i].start, this.at));
       const to = rows[Math.max(0, Math.min(rows.length - 1, i + dir * (by === 'page' ? 10 : 1)))];
       if (to !== rows[i]) this.#place(to.line, columnAt(this.lines[to.line], to, column));
     } else if (by !== 'line' && this.at === (dir < 0 ? 0 : line.length)) {
@@ -327,6 +327,7 @@ export class Note {
   click(index, column) {
     if (this.error || this.conflict) return;
     const row = this.#rows[index];
+    this.#lastEdit = { kind: '', time: 0 };
     this.anchor = null;
     if (!row) {
       this.#place(Infinity, Infinity);
@@ -366,7 +367,7 @@ export class Note {
         if (used + w > width && at > start) {
           const end = space > start ? space : at;
           rows.push({ line, start, end });
-          used = textWidth(text.slice(end, at));
+          used = widthOf(text.slice(end, at));
           start = end;
         }
         used += w;
@@ -447,6 +448,9 @@ export class Note {
     if (!this.stamp && !this.text && room > 5) drawCat(grid, t.accent, { x, y: top, w, h: room }, 'stretching');
   }
 }
+
+/** The width of text on screen, where a tab is one space. */
+const widthOf = (text) => textWidth(text.replaceAll('\t', ' '));
 
 /** Where a move inside a line ends. */
 function reach(line, at, by, dir) {

@@ -221,3 +221,18 @@ test('moving, deleting and selecting by word, line and text', () => {
     for (const row of c.draw(w).rows) assert.ok(textWidth(row) <= w);
   }
 });
+
+test('tabs count as they are shown, and a click starts another undo step', () => {
+  const c = make('\t\tab\nxxxxxx');
+  c.draw();
+  c.keys('\x1b[F', DOWN, 'Y');
+  assert.equal(c.note.lines[1], 'xxxxYxx');
+  const tabs = make('a b\t\t\t\tcdef');
+  for (let w = 2; w < 14; w++) for (const row of tabs.draw(w).rows) assert.ok(textWidth(row) <= w);
+  const two = make('- [ ] a\n- [ ] b');
+  two.draw();
+  two.note.click(0, 3);
+  two.note.click(1, 3);
+  two.keys('\x1a');
+  assert.equal(two.note.text, '- [x] a\n- [ ] b');
+});

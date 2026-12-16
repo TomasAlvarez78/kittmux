@@ -57,6 +57,8 @@ const READLINE = {
   'move word -1': '\x1bb', 'move word 1': '\x1bf', 'move line -1': '\x01', 'move line 1': '\x05',
   'erase word -1': '\x1b\x7f', 'erase word 1': '\x1bd', 'erase line -1': '\x15', 'erase line 1': '\x0b',
 };
+// In Copilot, Ctrl+E at the end of the line also opens a menu.
+const TOOL = { ...READLINE, 'move line -1': '\x1b[H', 'move line 1': '\x1b[F' };
 // PowerShell has its own.
 const POWERSHELL = {
   'move word -1': '\x1b[1;5D', 'move word 1': '\x1b[1;5C', 'move line -1': '\x1b[H', 'move line 1': '\x1b[F',
@@ -65,9 +67,10 @@ const POWERSHELL = {
 
 /**
  * The key a program that reads a line of text knows for what the user pressed, or null to send
- * it as it is. Checked with Claude Code, Copilot and Antigravity. `powershell` is for shells on Windows.
+ * it as it is. Checked with Claude Code, Copilot and Antigravity. `shell` is for a shell, and
+ * `powershell` for one on Windows.
  */
-export function lineKey(token, { powershell = false } = {}) {
+export function lineKey(token, { shell = false, powershell = false } = {}) {
   const raw = token.type === 'key' ? token.raw : '';
   // Control letters are the program's own, and plain keys need nothing.
   const modified = token.edit || /^\x1b(?:\[\d+;\d+[CDHF~]$|[\x7f\b])/.test(raw);
@@ -75,7 +78,7 @@ export function lineKey(token, { powershell = false } = {}) {
   if (!action) return null;
   if (powershell && action.select) return null; // It can select.
   if (action.do === 'move' && action.by === 'char') return action.dir < 0 ? '\x1b[D' : '\x1b[C';
-  return (powershell ? POWERSHELL : READLINE)[`${action.do} ${action.by} ${action.dir}`] ?? null;
+  return (powershell ? POWERSHELL : shell ? READLINE : TOOL)[`${action.do} ${action.by} ${action.dir}`] ?? null;
 }
 
 /** Characters with their width. A tab counts as one space, and other control codes as nothing. */

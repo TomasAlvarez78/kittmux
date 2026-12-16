@@ -74,19 +74,24 @@ const PARENT = 'KITTMUX_PARENT';
 
 /** Runs kittmux in this same terminal with the code there is now, as often as it asks for it. */
 async function startAgain() {
-  for (const signal of ['SIGHUP', 'SIGTERM', 'SIGINT']) process.on(signal, () => {}); // It ends when the other one does.
+  let child = null;
+  let stopped = false;
+  // This one ends when the other does. On Windows, closing the window tells both.
+  for (const signal of ['SIGHUP', 'SIGTERM', 'SIGINT']) {
+    process.on(signal, () => {
+      stopped = true;
+      if (process.platform !== 'win32') child?.kill(signal);
+    });
+  }
   for (;;) {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+    child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
       stdio: 'inherit', env: { ...process.env, [PARENT]: `${process.pid}` },
     });
-    const forward = () => child.kill('SIGTERM');
-    process.on('SIGTERM', forward);
     const code = await new Promise((resolve, reject) => {
       child.on('error', reject);
       child.on('exit', (status) => resolve(status ?? 1));
     });
-    process.off('SIGTERM', forward);
-    if (code !== RESTART_CODE) return code;
+    if (code !== RESTART_CODE || stopped) return code === RESTART_CODE ? 0 : code;
   }
 }
 

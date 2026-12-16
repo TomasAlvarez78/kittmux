@@ -88,7 +88,10 @@ export class App {
       this.#blocked = false;
       this.#draw();
     };
-    const onSignal = () => this.quit();
+    const onSignal = () => {
+      this.restart = false; // Even if it was about to.
+      this.quit();
+    };
     const onCrash = (error) => {
       this.#crash ??= error;
       this.quit();
@@ -111,6 +114,7 @@ export class App {
         stdout.write('\x1b]10;?\x1b\\\x1b]11;?\x1b\\');
         await new Promise((resolve) => { setTimeout(resolve, 80); });
       }
+      if (this.#quitting) return; // Told to close before it opened anything.
       if (note) this.#say(note, 10_000);
       const saved = state ?? { active: 1, workspaces: [{ id: 1, name: 'Main', cwd }] };
       for (const w of saved.workspaces) this.#addWorkspace(w);
@@ -486,7 +490,7 @@ export class App {
       // Programs such as vim, which fill the screen of a shell, have their own use for these.
       const edits = pane.agent || buffer.active.type === 'normal';
       const key = token.newline && pane.agent ? pane.agent.newline
-        : (edits ? lineKey(token, { powershell: isWindows && !pane.agent }) : null) ?? encode(token, modes);
+        : (edits ? lineKey(token, { shell: !pane.agent, powershell: isWindows && !pane.agent }) : null) ?? encode(token, modes);
       if (key) pane.write(key);
     } else if (keyName(token.raw) === 'enter') {
       this.#start(this.#active, pane, { resume: pane.conversation !== null, shared: true });
@@ -502,10 +506,16 @@ export class App {
       this.#say('The Usage tab is switched off in Settings');
       return;
     }
+    this.#panelFollows();
     if (this.panel.tab === tab && this.#panelArea()) this.panel.close();
     else this.panel.show(tab);
     this.#arrange();
     this.#save();
+  }
+
+  #panelFollows() {
+    const { pane, cwd } = this.#active;
+    this.panel.follow({ pane: pane ?? null, cwd: pane?.cwd ?? cwd, shared: this.#isShared(pane) });
   }
 
   #closePanel() {
@@ -982,7 +992,7 @@ export class App {
     this.panel.visible = area !== null;
     if (area) {
       if (this.panel.focused || area.covers) grid.cursor = null;
-      this.panel.follow({ pane: ws.pane ?? null, cwd: ws.pane?.cwd ?? ws.cwd, shared: this.#isShared(ws.pane) });
+      this.#panelFollows();
       this.panel.draw(grid, this.#theme.main, area, !area.covers);
     }
     this.#drawFooter(grid, rows - 1);

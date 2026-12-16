@@ -569,6 +569,8 @@ test('editing keys work in shells and text boxes, and full-screen programs get t
   const { dir, open } = setup();
   const s = open('shell');
   await s.sees(/1 Shell/);
+  await s.keys(...'exec bash --norc --noprofile', '\r'); // Some systems' sh can't edit its line.
+  await sleep(500);
   // Option+Left, Option+Backspace, Cmd+Left, Cmd+Right and Cmd+Backspace.
   await s.keys(...'one two', '\x1b[1;3D', ...'echo-', '\x1b[127;3u', '\x1b[127;3u', '\x1b[1;9D', ...'echo start-', '\x1b[1;9C', ...'-end', '\r');
   await s.sees(/^.*start-.*two-end *$/m);
@@ -641,6 +643,14 @@ test('it offers to restart when its code changes, and only if the new code works
   await s.sees(/New version: click to restart/);
   await s.click('New version');
   await s.sees(/has a mistake, so this one keeps running: SyntaxError/);
+  fs.writeFileSync(app, good);
+  const start = path.join(copy, 'bin', 'kittmux.js');
+  const starts = fs.readFileSync(start, 'utf8');
+  fs.writeFileSync(start, `${starts}\nthis is a mistake`);
+  await sleep(6500);
+  await s.keys('\x02', 'U');
+  await s.sees(/has a mistake[^]*SyntaxError/);
+  fs.writeFileSync(start, starts);
   // Another package.
   const json = path.join(copy, 'package.json');
   const before = fs.readFileSync(json, 'utf8');

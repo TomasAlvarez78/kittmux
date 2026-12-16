@@ -37,21 +37,24 @@ export class Talk {
     if (another) this.#reset();
     if (!source) return another;
     this.hasAnswers = source.hasAnswers !== false;
-    const size = fs.statSync(source.file, { throwIfNoEntry: false })?.size ?? 0;
+    let size = 0;
+    try {
+      ({ size } = fs.statSync(source.file));
+    } catch { /* Nothing written yet, or it can't be read. */ }
     if (size === this.#size) return another;
     if (size < this.#size) this.#reset(); // It was written again.
     const added = readFrom(source.file, this.#read, MAX_READ);
     if (!added) return another;
     // Only whole lines count; the last one may still be being written.
-    const end = added.text.lastIndexOf('\n') + 1;
-    for (const line of added.text.slice(0, end).split('\n')) {
+    const end = added.data.lastIndexOf(10) + 1;
+    for (const line of added.data.toString('utf8', 0, end).split('\n')) {
       if (!source.mentions.test(line)) continue;
       try {
         source.read(JSON.parse(line), this);
       } catch { /* Damaged, or another format. */ }
     }
     this.#size = added.size;
-    this.#read = added.size - Buffer.byteLength(added.text.slice(end));
+    this.#read = added.size - added.data.length + end;
     return another || end > 0;
   }
 
@@ -62,8 +65,9 @@ export class Talk {
   /** Adds to the answer of the last prompt. `same` continues the paragraph. */
   say(text, same = false) {
     const last = this.prompts.at(-1);
-    if (!last || typeof text !== 'string' || !text.trim()) return;
-    last.answer += `${last.answer && !same ? '\n\n' : ''}${same ? text : text.trim()}`;
+    if (!last || typeof text !== 'string' || !text) return;
+    if (!same) last.answer = last.answer.trimEnd();
+    last.answer += `${last.answer && !same ? '\n\n' : ''}${same ? text : text.trimStart()}`;
   }
 }
 

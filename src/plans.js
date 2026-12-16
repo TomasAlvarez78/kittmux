@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const MAX_READ = 4 * 1024 * 1024; // How much of the end of a long log is searched.
 
-/** The text of a file from a position on, skipping what's more than `most` from the end. */
+/** The bytes of a file from a position on, skipping what's more than `most` from the end. */
 export function readFrom(file, position, most = MAX_READ) {
   let fd;
   try {
@@ -13,7 +13,7 @@ export function readFrom(file, position, most = MAX_READ) {
     const start = Math.max(position <= size ? position : 0, size - most);
     const data = Buffer.alloc(Math.max(0, size - start));
     fs.readSync(fd, data, 0, data.length, start);
-    return { text: data.toString('utf8'), size };
+    return { data, size };
   } catch {
     return null;
   } finally {
@@ -55,14 +55,14 @@ export function claudePlans({ conversation, cwd }) {
   const added = readFrom(transcript, seen.size);
   if (added) {
     // Only whole lines count; the last one may still be being written.
-    const end = added.text.lastIndexOf('\n') + 1;
-    for (const [, name] of added.text.slice(0, end).matchAll(/"planFilePath":("(?:[^"\\]|\\.)*")/g)) {
+    const end = added.data.lastIndexOf(10) + 1;
+    for (const [, name] of added.data.toString('utf8', 0, end).matchAll(/"planFilePath":("(?:[^"\\]|\\.)*")/g)) {
       try {
         const file = JSON.parse(name);
         if (path.isAbsolute(file) && file.endsWith('.md')) seen.file = file;
       } catch { /* Not a path after all. */ }
     }
-    seen.size = added.size - Buffer.byteLength(added.text.slice(end));
+    seen.size = added.size - added.data.length + end;
     transcripts.set(transcript, seen);
   }
   return { plans: seen.file ? look(seen.file) : [] };
@@ -82,7 +82,7 @@ export function copilotPlans({ conversation }) {
 export function antigravityConversation({ conversation, exact, cwd, since }) {
   if (exact) return conversation;
   const home = path.join(os.homedir(), '.gemini', 'antigravity-cli');
-  const lines = readFrom(path.join(home, 'history.jsonl'), 0)?.text.split('\n') ?? [];
+  const lines = readFrom(path.join(home, 'history.jsonl'), 0)?.data.toString().split('\n') ?? [];
   let id = null;
   for (let i = lines.length - 1; i >= 0 && !id; i--) {
     try {

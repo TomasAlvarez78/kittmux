@@ -48,6 +48,13 @@ test('a Claude conversation is read as it grows', () => {
   fs.appendFileSync(file, `age":{"content":"é two"}}\n${line({ type: 'custom-title', customTitle: 'Mine\x1b' })}${line({ type: 'ai-title', aiTitle: 'Its own' })}`);
   talk.refresh(session);
   assert.deepEqual([talk.prompts.length, talk.prompts[1].text, talk.title], [2, 'é two', 'Mine']);
+  // A damaged end is read again once it's complete, and nothing before it twice.
+  fs.appendFileSync(file, Buffer.alloc(5000, 0xff));
+  assert.equal(talk.refresh(session), false);
+  fs.appendFileSync(file, `\n${user('three')}`);
+  talk.refresh(session);
+  assert.deepEqual(talk.prompts.map((p) => p.text), ['one', 'é two', 'three']);
+  assert.equal(new Talk().refresh({ ...session, cwd: `/${'x'.repeat(400)}` }), true); // A name too long for a folder.
   fs.writeFileSync(file, user('again'));
   talk.refresh(session);
   assert.deepEqual([talk.prompts.map((p) => p.text), talk.title], [['again'], '']);
@@ -62,11 +69,11 @@ test('Copilot and Antigravity conversations', (t) => {
   const folder = path.join(home, 'copilot', 'session-state', id);
   fs.mkdirSync(folder, { recursive: true });
   const says = (content, chunkIndex) => line({ type: 'assistant.message', data: { content, chunkIndex } });
-  fs.writeFileSync(path.join(folder, 'events.jsonl'), line({ type: 'user.message', data: { content: 'hello' } }) + says('', 0) + says('a ', 0) + says('b', 1) + says('c'));
+  fs.writeFileSync(path.join(folder, 'events.jsonl'), line({ type: 'user.message', data: { content: 'hello' } }) + says('', 0) + says('a ', 0) + says(' ', 1) + says('b', 2) + says('c'));
   fs.writeFileSync(path.join(folder, 'workspace.yaml'), 'name: A name\n');
   const talk = new Talk();
   talk.refresh({ agent: findAgent('copilot'), conversation: id, cwd: '/p' });
-  assert.deepEqual([talk.title, talk.prompts], ['A name', [{ text: 'hello', time: 0, answer: 'ab\n\nc' }]]);
+  assert.deepEqual([talk.title, talk.prompts], ['A name', [{ text: 'hello', time: 0, answer: 'a  b\n\nc' }]]);
 
   const agy = path.join(home, '.gemini', 'antigravity-cli');
   fs.mkdirSync(agy, { recursive: true });
