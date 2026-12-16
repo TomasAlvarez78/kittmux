@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dayOf } from '../src/agents/shared/daily.js';
-import { Panel } from '../src/ui/panel/index.js';
-import { Grid, textWidth } from '../src/ui/render.js';
-import { Settings } from '../src/system/settings.js';
-import { createTheme } from '../src/ui/theme.js';
-import { parseClaude } from '../src/agents/claude/usage.js';
-import { tempDir } from './temp.js';
+import { dayOf } from '../../src/agents/shared/daily.js';
+import { Panel } from '../../src/ui/panel/index.js';
+import { Grid, textWidth } from '../../src/ui/render.js';
+import { Settings } from '../../src/system/settings.js';
+import { createTheme } from '../../src/ui/theme.js';
+import { parseClaude } from '../../src/agents/claude/usage.js';
+import { tempDir } from '../helpers/temp.js';
 
 const t = createTheme('terminal').main;
 const make = (files = {}) => {

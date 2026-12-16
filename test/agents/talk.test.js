@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { agents, findAgent } from '../src/agents/index.js';
-import { nameFrom } from '../src/agents/shared/names.js';
-import { Talk } from '../src/agents/shared/talk.js';
-import { tempDir } from './temp.js';
+import { agents, findAgent } from '../../src/agents/index.js';
+import { nameFrom } from '../../src/agents/shared/names.js';
+import { Talk } from '../../src/agents/shared/talk.js';
+import { tempDir } from '../helpers/temp.js';
 
 const id = '11111111-aaaa-bbbb-cccc-1234567890ab';
 const line = (o) => `${JSON.stringify(o)}\n`;

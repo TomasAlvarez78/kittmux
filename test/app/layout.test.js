@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bestSplit, leaves, neighbour, place, remove, resize, split } from '../src/app/layout.js';
+import { bestSplit, leaves, neighbour, place, remove, resize, split } from '../../src/app/layout.js';
 
 const area = { x: 0, y: 0, w: 101, h: 40 };
 // 1 on the left; 2 above 3 on the right.

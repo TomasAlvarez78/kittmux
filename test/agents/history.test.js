@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { antigravityHistory } from '../src/agents/antigravity/history.js';
-import { claudeCurrent, claudeHistory } from '../src/agents/claude/history.js';
-import { copilotCurrent, copilotHistory } from '../src/agents/copilot/history.js';
-import { findAgent } from '../src/agents/index.js';
-import { tempDir } from './temp.js';
+import { antigravityHistory } from '../../src/agents/antigravity/history.js';
+import { claudeCurrent, claudeHistory } from '../../src/agents/claude/history.js';
+import { copilotCurrent, copilotHistory } from '../../src/agents/copilot/history.js';
+import { findAgent } from '../../src/agents/index.js';
+import { tempDir } from '../helpers/temp.js';
 
 const id = '12345678-aaaa-bbbb-cccc-1234567890ab';
 const other = (n) => `${String(n).repeat(8)}-aaaa-bbbb-cccc-1234567890ab`;

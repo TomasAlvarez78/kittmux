@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatMarkdown, formatPlain, inline } from '../src/ui/markdown.js';
-import { Grid, textWidth } from '../src/ui/render.js';
-import { createTheme } from '../src/ui/theme.js';
-import { Viewer } from '../src/ui/viewer.js';
+import { formatMarkdown, formatPlain, inline } from '../../src/ui/markdown.js';
+import { Grid, textWidth } from '../../src/ui/render.js';
+import { createTheme } from '../../src/ui/theme.js';
+import { Viewer } from '../../src/ui/viewer.js';
 
 const text = (lines) => lines.map((l) => l.spans.map(([s]) => s).join('').trimEnd());
 const md = (source, width = 40) => text(formatMarkdown(source, width));

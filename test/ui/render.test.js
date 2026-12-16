@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { Grid, diff, fit, textWidth } from '../src/ui/render.js';
+import { Grid, diff, fit, textWidth } from '../../src/ui/render.js';
 
 const require = createRequire(import.meta.url);
 const { Terminal } = require('@xterm/headless');

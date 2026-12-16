@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shellCandidates, stateDir } from '../src/system/platform.js';
+import { shellCandidates, stateDir } from '../../src/system/platform.js';
 
 test('state folder follows each system', () => {
   assert.equal(stateDir({ platform: 'win32', env: { LOCALAPPDATA: 'C:\\L' }, home: 'C:\\U' }), 'C:\\L\\kittmux');

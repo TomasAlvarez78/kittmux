@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Alerts } from '../src/system/alert.js';
-import { FolderField } from '../src/ui/dialogs/index.js';
+import { Alerts } from '../../src/system/alert.js';
+import { FolderField } from '../../src/ui/dialogs/index.js';
 import {
   completeName, listFolder, resolveFolder, showFolder, splitTyped,
-} from '../src/system/files.js';
-import { Grid } from '../src/ui/render.js';
-import { createTheme } from '../src/ui/theme.js';
-import { tempDir } from './temp.js';
+} from '../../src/system/files.js';
+import { Grid } from '../../src/ui/render.js';
+import { createTheme } from '../../src/ui/theme.js';
+import { tempDir } from '../helpers/temp.js';
 
 const key = (raw) => ({ type: 'key', raw });
 const temp = () => fs.realpathSync(tempDir());

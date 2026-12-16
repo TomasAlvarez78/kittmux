@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { findAgent } from '../src/agents/index.js';
-import { Store } from '../src/app/state.js';
-import { tempDir } from './temp.js';
+import { findAgent } from '../../src/agents/index.js';
+import { Store } from '../../src/app/state.js';
+import { tempDir } from '../helpers/temp.js';
 
 const store = () => new Store(tempDir());
 const workspace = {

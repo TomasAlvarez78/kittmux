@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
-import { antigravityDaily, protobuf } from '../src/agents/antigravity/usage.js';
-import { claudeDaily } from '../src/agents/claude/usage.js';
-import { copilotDaily } from '../src/agents/copilot/usage.js';
-import { dayOf } from '../src/agents/shared/daily.js';
-import { History, calendar, lastDays, showAmount } from '../src/agents/shared/totals.js';
-import { tempDir } from './temp.js';
+import { antigravityDaily, protobuf } from '../../src/agents/antigravity/usage.js';
+import { claudeDaily } from '../../src/agents/claude/usage.js';
+import { copilotDaily } from '../../src/agents/copilot/usage.js';
+import { dayOf } from '../../src/agents/shared/daily.js';
+import { History, calendar, lastDays, showAmount } from '../../src/agents/shared/totals.js';
+import { tempDir } from '../helpers/temp.js';
 
 const home = tempDir();
 const saved = { ...process.env };

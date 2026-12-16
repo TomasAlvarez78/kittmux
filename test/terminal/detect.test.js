@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agents, findAgent } from '../src/agents/index.js';
-import { detect, region } from '../src/terminal/detect.js';
+import { agents, findAgent } from '../../src/agents/index.js';
+import { detect, region } from '../../src/terminal/detect.js';
 
 const check = (tool, input, state) => {
   const r = detect(findAgent(tool).rules, input);

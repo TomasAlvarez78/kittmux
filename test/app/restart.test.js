@@ -1,0 +1,63 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { tempDir } from '../helpers/temp.js';
+import { bin, setup, unix } from '../helpers/window.js';
+
+test('it offers to restart when its code changes, and only if the new code works', unix, async () => {
+  const root = path.join(path.dirname(bin), '..');
+  const copy = fs.realpathSync(tempDir());
+  for (const name of ['bin', 'src', 'package.json', 'package-lock.json']) fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(copy, 'node_modules'));
+  const { dir, open } = setup(path.join(copy, 'bin', 'kittmux.js'));
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('\x02', 'U');
+  await s.sees(/already the newest/);
+  const { conversation } = s.saved().workspaces[0].panes[0];
+  fs.writeFileSync(path.join(dir, conversation), '');
+  const app = path.join(copy, 'src', 'app', 'app.js');
+  const good = fs.readFileSync(app, 'utf8');
+  fs.writeFileSync(app, `${good}\nthis is a mistake`);
+  await s.sees(/New version: click to restart/);
+  await s.click('New version');
+  await s.sees(/has a mistake, so this one keeps running: SyntaxError/);
+  fs.writeFileSync(app, good);
+  const start = path.join(copy, 'bin', 'kittmux.js');
+  const starts = fs.readFileSync(start, 'utf8');
+  fs.writeFileSync(start, `${starts}\nthis is a mistake`);
+  await sleep(6500);
+  await s.keys('\x02', 'U');
+  await s.sees(/has a mistake[^]*SyntaxError/);
+  fs.writeFileSync(start, starts);
+  // Another package.
+  const json = path.join(copy, 'package.json');
+  const before = fs.readFileSync(json, 'utf8');
+  fs.writeFileSync(json, before.replace('"dependencies": {', '"dependencies": { "not-there": "1.0.0",'));
+  fs.writeFileSync(app, good);
+  await sleep(6500);
+  await s.keys('\x02', 'U');
+  await s.sees(/Run "npm ci"/);
+  fs.writeFileSync(json, before);
+  fs.writeFileSync(app, good);
+  const footer = path.join(copy, 'src', 'app', 'renderer.js');
+  const hint = fs.readFileSync(footer, 'utf8');
+  fs.writeFileSync(footer, hint.replace('then ? for keys', 'then ? for the NEW keys'));
+  for (let i = 0; i < 2; i++) {
+    await sleep(6500);
+    await s.keys('\x02', 'U');
+    await s.sees(i ? /the NEWER keys/ : /the NEW keys/);
+    await s.sees(new RegExp(`args: --resume ${conversation.slice(0, 8)}`));
+    if (!i) fs.writeFileSync(footer, hint.replace('then ? for keys', 'then ? for the NEWER keys'));
+  }
+  // A shell has to be agreed to.
+  await s.keys('\x02', 'c', '5', '\r', '\r');
+  await s.sees(/2 Shell/);
+  fs.appendFileSync(app, '\n');
+  await s.sees(/New version/);
+  await s.keys('\x02', 'U');
+  await s.sees(/Restart\? It stops what runs in the shells/);
+  await s.keys('n');
+  await s.quits();
+});

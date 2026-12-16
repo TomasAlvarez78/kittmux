@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { InputParser } from '../src/terminal/input.js';
-import { drag, place } from '../src/app/layout.js';
-import { decodeMouse, encodeMouse } from '../src/terminal/mouse.js';
-import { Grid } from '../src/ui/render.js';
-import { Selection } from '../src/terminal/selection.js';
+import { InputParser } from '../../src/terminal/input.js';
+import { drag, place } from '../../src/app/layout.js';
+import { decodeMouse, encodeMouse } from '../../src/terminal/mouse.js';
+import { Grid } from '../../src/ui/render.js';
+import { Selection } from '../../src/terminal/selection.js';
 
 const { Terminal } = createRequire(import.meta.url)('@xterm/headless');
 const terminal = async (data, options = {}) => {

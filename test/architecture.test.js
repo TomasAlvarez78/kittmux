@@ -19,7 +19,6 @@ const MAY_USE = {
 // Reading keys is all the screen needs from the terminal. It never opens sessions.
 const KEYS = ['src/terminal/input.js', 'src/terminal/editing-keys.js'];
 const MAX_LINES = 600;
-const TOO_LONG = []; // To be split.
 
 // kittmux has no network, no sockets and nothing in the background. That's its point.
 const NODE = ['child_process', 'crypto', 'events', 'fs', 'module', 'os', 'path', 'sqlite', 'url'];
@@ -42,7 +41,7 @@ function importsOf(code) {
 }
 
 /** Everything wrong with the code, given as { path: text }. */
-function problems(files, { tooLong = [] } = {}) {
+function problems(files) {
   const found = [];
   const graph = {};
   for (const [file, text] of Object.entries(files)) {
@@ -51,8 +50,7 @@ function problems(files, { tooLong = [] } = {}) {
     if (file.startsWith('src/')) {
       if (file !== 'src/main.js' && !MAY_USE[folder]) say(`isn't in one of src's folders: ${Object.keys(MAY_USE).join(', ')}`);
       const lines = text.split('\n').length - 1;
-      if (lines > MAX_LINES && !tooLong.includes(file)) say(`has ${lines} lines, and the most is ${MAX_LINES}. Split it by what each part is responsible for`);
-      if (lines <= MAX_LINES && tooLong.includes(file)) say('is short enough now, so take it off the list of long files');
+      if (lines > MAX_LINES) say(`has ${lines} lines, and the most is ${MAX_LINES}. Split it by what each part is responsible for`);
     }
     const code = withoutComments(text);
     if (NETWORK.test(code)) say('uses the network, which kittmux never does');
@@ -106,7 +104,7 @@ test('the code follows its architecture', () => {
     }
   }
   assert.ok(Object.keys(files).length > 30);
-  assert.deepEqual(problems(files, { tooLong: TOO_LONG }), []);
+  assert.deepEqual(problems(files), []);
   const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.deepEqual(Object.keys(dependencies).sort(), PACKAGES, 'kittmux keeps to these packages');
   assert.equal(devDependencies, undefined);
@@ -157,5 +155,4 @@ test('each rule of the architecture finds what breaks it', () => {
   }
   const harmless = '// fetch() and import(x)\nconst a = "loaded from \'settings\'"; // not fetch()\nexport const b = \'x\';\n';
   assert.deepEqual(problems({ ...good, 'src/system/a.js': harmless }), []);
-  assert.match(problems(good, { tooLong: ['src/ui/a.js'] })[0], /off the list/);
 });

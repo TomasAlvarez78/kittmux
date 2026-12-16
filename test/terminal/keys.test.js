@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agents } from '../src/agents/index.js';
-import { InputParser, keyName } from '../src/terminal/input.js';
-import { usualKey } from '../src/terminal/keys.js';
+import { agents } from '../../src/agents/index.js';
+import { InputParser, keyName } from '../../src/terminal/input.js';
+import { usualKey } from '../../src/terminal/keys.js';
 
 const code = (ch) => ch.codePointAt(0);
 const sent = (ch, mods, shifted = '', base = '') => `\x1b[${code(ch)}${shifted || base ? `:${shifted && code(shifted)}` : ''}${base ? `:${code(base)}` : ''};${mods + 1}u`;

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { afterEach } from 'node:test';
-import { Settings } from '../src/system/settings.js';
-import { locateTool, resolveTool, setToolPaths, toolAt } from '../src/system/tools.js';
-import { tempDir } from './temp.js';
+import { Settings } from '../../src/system/settings.js';
+import { locateTool, resolveTool, setToolPaths, toolAt } from '../../src/system/tools.js';
+import { tempDir } from '../helpers/temp.js';
 
 afterEach(() => setToolPaths({}));
 

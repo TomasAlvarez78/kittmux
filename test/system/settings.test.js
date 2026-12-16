@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { SETTINGS, Settings } from '../src/system/settings.js';
-import { Store } from '../src/app/state.js';
-import { createTheme } from '../src/ui/theme.js';
-import { tempDir } from './temp.js';
+import { SETTINGS, Settings } from '../../src/system/settings.js';
+import { Store } from '../../src/app/state.js';
+import { createTheme } from '../../src/ui/theme.js';
+import { tempDir } from '../helpers/temp.js';
 
 const make = () => {
   const store = new Store(tempDir());
