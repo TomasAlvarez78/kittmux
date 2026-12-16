@@ -660,13 +660,16 @@ test('it offers to restart when its code changes, and only if the new code works
   await s.keys('\x02', 'U');
   await s.sees(/Run "npm ci"/);
   fs.writeFileSync(json, before);
-  fs.writeFileSync(app, good.replace('then ? for keys', 'then ? for the NEW keys'));
+  fs.writeFileSync(app, good);
+  const footer = path.join(copy, 'src', 'app', 'renderer.js');
+  const hint = fs.readFileSync(footer, 'utf8');
+  fs.writeFileSync(footer, hint.replace('then ? for keys', 'then ? for the NEW keys'));
   for (let i = 0; i < 2; i++) {
     await sleep(6500);
     await s.keys('\x02', 'U');
     await s.sees(i ? /the NEWER keys/ : /the NEW keys/);
     await s.sees(new RegExp(`args: --resume ${conversation.slice(0, 8)}`));
-    if (!i) fs.writeFileSync(app, good.replace('then ? for keys', 'then ? for the NEWER keys'));
+    if (!i) fs.writeFileSync(footer, hint.replace('then ? for keys', 'then ? for the NEWER keys'));
   }
   // A shell has to be agreed to.
   await s.keys('\x02', 'c', '5', '\r', '\r');
