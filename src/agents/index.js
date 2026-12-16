@@ -1,5 +1,7 @@
 import { antigravityDaily, claudeDaily, copilotDaily } from '../activity.js';
-import { claudeCurrent } from '../history.js';
+import {
+  antigravityHistory, claudeCurrent, claudeHistory, copilotHistory,
+} from '../history.js';
 import { antigravityPlans, claudePlans, copilotPlans } from '../plans.js';
 import { antigravityUsage, claudeUsage, copilotUsage } from '../usage.js';
 import antigravity from './rules/antigravity.js';
@@ -20,8 +22,10 @@ const copilotWrapped = {
 /**
  * AI tools kittmux knows.
  *   start(id)             arguments for a new conversation
- *   resume(id, shared)    arguments to continue one; `shared` means another pane has the
- *                         same tool and folder, so "latest conversation" would be ambiguous
+ *   resume(id, shared, exact)  arguments to continue one; `shared` means another pane has the
+ *                         same tool and folder, so "latest conversation" would be ambiguous;
+ *                         `exact` means `id` is surely the tool's own id for it
+ *   history()             its recent conversations (see history.js)
  *   current(pid, since)   the conversation a running one is in now, or null if it isn't known
  *   help, expects         let doctor confirm the installed version has those flags
  *   plans(session)        finds its plans: { plans: [{ file, changed }], note }, newest first
@@ -33,7 +37,7 @@ export const agents = [
     id: 'claude', name: 'Claude Code', command: 'claude', rules: claude,
     start: (id) => ['--session-id', id],
     resume: (id) => ['--resume', id],
-    current: claudeCurrent,
+    current: claudeCurrent, history: claudeHistory,
     help: ['--help'], expects: ['--session-id', '--resume'],
     plans: claudePlans, usage: claudeUsage, daily: claudeDaily, unit: 'tokens',
   },
@@ -41,6 +45,7 @@ export const agents = [
     id: 'copilot', name: 'Copilot CLI', command: 'copilot', rules: [...copilot, copilotWrapped],
     start: (id) => ['--session-id', id],
     resume: (id) => ['--session-id', id],
+    history: copilotHistory,
     help: ['--help'], expects: ['--session-id'],
     plans: copilotPlans, usage: copilotUsage, daily: copilotDaily, unit: 'credits',
   },
@@ -53,7 +58,11 @@ export const agents = [
   {
     id: 'agy', alias: 'gemini', name: 'Antigravity', command: 'agy', rules: antigravity,
     start: () => [],
-    resume: (id, shared) => (shared ? [] : ['--continue']),
+    resume: (id, shared, exact) => {
+      if (exact) return ['--conversation', id];
+      return shared ? [] : ['--continue'];
+    },
+    history: antigravityHistory,
     sharedHint: 'Two Antigravity panes share this folder: type /resume to pick a conversation',
     help: ['--help'], expects: ['--continue'],
     plans: antigravityPlans, usage: antigravityUsage, daily: antigravityDaily, unit: 'tokens',

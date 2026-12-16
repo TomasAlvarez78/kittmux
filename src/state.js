@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findAgent } from './agents/index.js';
+import { CONVERSATION } from './history.js';
 import { leaves } from './layout.js';
 import { stateDir } from './platform.js';
 
@@ -24,7 +25,7 @@ function checkWorkspace(w) {
     if (!Number.isInteger(p?.id) || typeof p.cwd !== 'string') throw new Error('bad pane');
     if (p.agent !== null && !findAgent(p.agent)) throw new Error(`unknown tool ${p.agent}`);
     // Conversation ids become command arguments, so accept nothing but a UUID.
-    if (p.conversation !== null && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(p.conversation)) {
+    if (p.conversation !== null && !CONVERSATION.test(p.conversation)) {
       throw new Error('bad conversation id');
     }
   }

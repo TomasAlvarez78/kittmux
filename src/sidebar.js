@@ -111,7 +111,7 @@ export function drawSidebar(grid, {
   const line = (y, x, text, style, max = inner - x) => (y < height ? grid.text(x, y, text, style, max) : x);
 
   // The bottom blocks only use what the lists above leave free, with a gap between them.
-  let free = height - (5 + workspaces.length + active.order.length * 2) - 1;
+  let free = height - (6 + workspaces.length + active.order.length * 2) - 1;
   let bottom = height;
   const full = waiting.length ? waiting.length * 2 + 1 : 0;
   const gap = full ? 1 : 0; // A line keeps the keys apart from the sessions above.
@@ -127,8 +127,8 @@ export function drawSidebar(grid, {
     drawWaiting(grid, t, { y: bottom - rows, rows, width: inner, list: waiting, now });
   }
 
-  // Four rows are headings, buttons and a gap. Sessions get at least half of the rest.
-  const wsRoom = Math.max(1, Math.floor((height - 5) / 2));
+  // Five rows are headings, buttons and a gap. Sessions get at least half of the rest.
+  const wsRoom = Math.max(1, Math.floor((height - 6) / 2));
   const [firstWs, wsCount] = visible(workspaces.length, workspaces.indexOf(active), wsRoom);
   let y = 0;
   line(y++, 1, 'WORKSPACES', t.dim);
@@ -148,7 +148,7 @@ export function drawSidebar(grid, {
 
   line(y++, 1, 'SESSIONS', t.dim);
   const { order } = active;
-  const [first, count] = visible(order.length, order.indexOf(active.focused), Math.floor((height - y - 1) / 2));
+  const [first, count] = visible(order.length, order.indexOf(active.focused), Math.max(1, Math.floor((height - y - 2) / 2)));
   order.slice(first, first + count).forEach((id, i) => {
     const pane = active.panes.get(id);
     const on = id === active.focused;
@@ -167,4 +167,6 @@ export function drawSidebar(grid, {
   });
   line(y, 1, '+ New session', t.dim);
   grid.area(0, y, inner, 1, { type: 'newSession' });
+  line(++y, 1, '↺ History', t.dim);
+  if (y < height) grid.area(0, y, inner, 1, { type: 'history' });
 }

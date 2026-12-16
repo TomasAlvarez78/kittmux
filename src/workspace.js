@@ -28,9 +28,9 @@ export class Workspace {
   }
 
   /** Adds a pane beside another one and returns it. */
-  add({ agent, cwd }, spot) {
+  add({ agent, cwd, conversation = null }, spot) {
     const id = Math.max(0, ...this.panes.keys()) + 1;
-    const pane = new Pane({ id, agent, cwd });
+    const pane = new Pane({ id, agent, cwd, conversation, exact: conversation !== null });
     this.tree = layout.split(this.tree, spot?.id, spot?.dir, id);
     this.panes.set(id, pane);
     return pane;

@@ -1,7 +1,7 @@
 import { agents } from './agents/index.js';
 import { Alerts } from './alert.js';
 import {
-  Confirm, Help, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
+  Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
   drawKeyMenu,
 } from './dialogs.js';
 import { InputParser, encode, keyName } from './input.js';
@@ -258,7 +258,7 @@ export class App {
     pane.start({ cols: w, rows: h, colors: this.#colors, ...options });
   }
 
-  #open(agent, cwd, dir = null) {
+  #open(agent, cwd, dir = null, conversation = null) {
     const ws = this.#active;
     const { panes } = this.#place(ws);
     const spot = dir ? { id: ws.focused, dir } : layout.bestSplit(panes, ws.focused);
@@ -266,10 +266,10 @@ export class App {
       this.#say('No room for another pane. Make the window bigger or close one.');
       return;
     }
-    const pane = ws.add({ agent: agent === 'shell' ? null : agent, cwd }, spot);
+    const pane = ws.add({ agent: agent === 'shell' ? null : agent, cwd, conversation }, spot);
     this.#track(ws, pane);
     this.#arrange();
-    this.#start(ws, pane);
+    this.#start(ws, pane, { resume: conversation !== null });
     this.#focus(pane.id);
     this.#save();
   }
@@ -533,6 +533,7 @@ export class App {
     else if (type === 'waiting') this.#goTo(workspace, pane);
     else if (type === 'session') this.#focus(id);
     else if (type === 'newSession') this.#pick();
+    else if (type === 'history') this.#openHistory();
     else if (type === 'settings') this.#openSettings();
     else if (type === 'help') this.#openHelp();
     else if (type === 'key' && raw) this.#command(raw);
@@ -660,6 +661,7 @@ export class App {
     const direction = DIRECTIONS[key];
     if (key === 'c') this.#pick();
     else if (key === '?') this.#openHelp();
+    else if (key === 'H') this.#openHistory();
     else if (key === 's') this.#openSettings();
     else if (key === 'q') this.#askQuit();
     else if (key === 'b') {
@@ -766,19 +768,46 @@ export class App {
     this.#focus(pane.id);
   }
 
-  #pick(dir = null) {
+  /** Where the focused pane can be split: { places, dir }. `places` is null if there's nothing to ask. */
+  #places(dir = null) {
     const { panes } = this.#place();
     const { focused, pane } = this.#active;
-    let places = null;
-    if (pane) {
-      places = { row: layout.canSplit(panes.get(focused), 'row'), col: layout.canSplit(panes.get(focused), 'col') };
-      if (!places.row && !places.col) {
-        if (dir) {
-          this.#say('This pane is too small to split');
-          return;
-        }
-        places = null; // Another pane may have room.
+    const places = pane && { row: layout.canSplit(panes.get(focused), 'row'), col: layout.canSplit(panes.get(focused), 'col') };
+    return {
+      places: places?.row || places?.col ? places : null, // Without room here, another pane may have it.
+      dir: dir ?? layout.bestSplit(panes, focused)?.dir,
+    };
+  }
+
+  #openHistory() {
+    const items = agents.filter((a) => a.history && locateTool(a.command))
+      .flatMap((agent) => agent.history().map((c) => ({ agent, ...c }))).sort((a, b) => b.time - a.time);
+    const find = ({ agent, id }) => {
+      for (const ws of this.#workspaces) {
+        for (const pane of ws.panes.values()) if (pane.agent === agent && pane.conversation === id) return { ws, pane };
       }
+      return null;
+    };
+    for (const pane of this.#allPanes()) pane.follow();
+    this.#dialog = new HistoryList({
+      items,
+      cwd: this.#active.pane?.cwd ?? this.#active.cwd,
+      ...this.#places(),
+      isHere: (item) => find(item) !== null,
+      onDone: (item, dir) => {
+        const here = find(item);
+        if (here) this.#goTo(here.ws, here.pane);
+        else this.#open(item.agent.id, item.cwd, dir, item.id);
+      },
+    });
+  }
+
+  #pick(dir = null) {
+    const { pane } = this.#active;
+    const spot = this.#places(dir);
+    if (dir && pane && !spot.places) {
+      this.#say('This pane is too small to split');
+      return;
     }
     this.#dialog = new Picker({
       choices: [
@@ -786,8 +815,7 @@ export class App {
         { id: 'shell', name: 'Shell', installed: true },
       ],
       cwd: pane?.cwd ?? this.#active.cwd,
-      places,
-      dir: dir ?? layout.bestSplit(panes, focused)?.dir,
+      ...spot,
       onDone: (agent, cwd, where) => this.#open(agent, cwd, where),
     });
   }

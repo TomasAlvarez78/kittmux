@@ -6,6 +6,7 @@ import {
 import { keyName } from './input.js';
 import { fit, textWidth } from './render.js';
 import { SETTINGS } from './settings.js';
+import { ago } from './sidebar.js';
 import { cleanName } from './state.js';
 import { locateTool, toolAt } from './tools.js';
 
@@ -172,6 +173,46 @@ export class FolderField {
 
 const PLACES = [['row', 'Right', 'side by side'], ['col', 'Below', 'one above the other']];
 
+/** Asks where a new session goes. `room` is { row, col }, which say if there's room beside and below. */
+class PlaceStep {
+  constructor(room, dir) {
+    this.room = room;
+    this.dir = room[dir] ? dir : PLACES.find(([d]) => room[d])[0];
+    this.error = '';
+  }
+
+  /** Returns true once a place is chosen. */
+  key(key) {
+    this.error = '';
+    if (['up', 'down', 'k', 'j'].includes(key)) {
+      const [other] = PLACES.find(([dir]) => dir !== this.dir);
+      if (this.room[other]) this.dir = other;
+      return false;
+    }
+    if (key === 'enter') return this.choose(this.dir);
+    return key === '1' || key === '2' ? this.choose(PLACES[key - 1][0]) : false;
+  }
+
+  choose(dir) {
+    if (this.room[dir]) this.dir = dir;
+    else this.error = 'This pane is too small for that';
+    return this.room[dir];
+  }
+
+  draw(grid, t, name) {
+    const { x, y, w } = box(grid, t, `${name}: where?`, 46, PLACES.length + 5);
+    PLACES.forEach(([dir, label, what], i) => {
+      const on = dir === this.dir;
+      const room = this.room[dir];
+      const row = y + 1 + i;
+      grid.area(x, row, w, 1, { type: 'dialog', value: dir });
+      const at = grid.text(x, row, `${on ? '❯' : ' '} ${i + 1} ${label}   `, on ? t.strongAccent : room ? t.text : t.dim, w);
+      grid.text(at, row, room ? what : 'no room', t.dim, Math.max(0, x + w - at));
+    });
+    grid.text(x, y + PLACES.length + 2, this.error || 'Enter to choose · Esc to go back', this.error ? t.error : t.dim, w);
+  }
+}
+
 /**
  * Asks for a tool, where to put it, then a folder. `choices` is [{ id, name, installed }].
  * `places` is { row, col }, which say if there's room beside and below, or null not to ask.
@@ -181,8 +222,7 @@ export class Picker {
   constructor({ choices, cwd, places = null, dir = 'row', onDone }) {
     this.choices = choices;
     this.field = new FolderField(cwd);
-    this.places = places;
-    this.dir = places && !places[dir] ? PLACES.find(([d]) => places[d])[0] : dir;
+    this.place = places && new PlaceStep(places, dir);
     this.onDone = onDone;
     this.index = Math.max(0, choices.findIndex((c) => c.installed));
     this.step = 'tool';
@@ -195,12 +235,14 @@ export class Picker {
     const key = token.type === 'key' ? keyName(token.raw) : '';
     if (key === 'ctrl+c') return true;
     if (this.step === 'tool') return this.#toolKey(key);
-    if (this.step === 'place') this.#placeKey(key);
-    else if (key === 'esc') this.step = this.places ? 'place' : 'tool';
+    if (this.step === 'place') {
+      if (key === 'esc') this.step = 'tool';
+      else if (this.place.key(key)) this.step = 'folder';
+    } else if (key === 'esc') this.step = this.place ? 'place' : 'tool';
     else if (key === 'enter') {
       const { folder } = this.field;
       if (isFolder(folder)) {
-        this.onDone(this.choices[this.index].id, folder, this.places ? this.dir : null);
+        this.onDone(this.choices[this.index].id, folder, this.place?.dir ?? null);
         return true;
       }
       this.error = 'That folder doesn\'t exist';
@@ -215,30 +257,11 @@ export class Picker {
       return false;
     }
     if (this.step === 'place') {
-      this.#choosePlace(value);
+      if (this.place.choose(value)) this.step = 'folder';
       return false;
     }
     this.index = value;
     return this.#toolKey('enter');
-  }
-
-  #placeKey(key) {
-    const at = PLACES.findIndex(([dir]) => dir === this.dir);
-    if (key === 'esc') this.step = 'tool';
-    else if (['up', 'down', 'k', 'j'].includes(key)) {
-      const [other] = PLACES[1 - at];
-      if (this.places[other]) this.dir = other;
-    } else if (key === 'enter') this.#choosePlace(this.dir);
-    else if (key === '1' || key === '2') this.#choosePlace(PLACES[key - 1][0]);
-  }
-
-  #choosePlace(dir) {
-    if (!this.places[dir]) {
-      this.error = 'This pane is too small for that';
-      return;
-    }
-    this.dir = dir;
-    this.step = 'folder';
   }
 
   #toolKey(key) {
@@ -249,7 +272,7 @@ export class Picker {
     const number = Number(key);
     if (number >= 1 && number <= n) this.index = number - 1;
     if (key === 'enter' || (number >= 1 && number <= n)) {
-      if (this.choices[this.index].installed) this.step = this.places ? 'place' : 'folder';
+      if (this.choices[this.index].installed) this.step = this.place ? 'place' : 'folder';
       else this.error = 'Not found. Set where it is in Settings';
     }
     return false;
@@ -268,16 +291,7 @@ export class Picker {
     }
     const { name } = this.choices[this.index];
     if (this.step === 'place') {
-      const { x, y, w } = box(grid, t, `${name}: where?`, 46, PLACES.length + 5);
-      PLACES.forEach(([dir, label, what], i) => {
-        const on = dir === this.dir;
-        const room = this.places[dir];
-        const row = y + 1 + i;
-        grid.area(x, row, w, 1, { type: 'dialog', value: dir });
-        const at = grid.text(x, row, `${on ? '❯' : ' '} ${i + 1} ${label}   `, on ? t.strongAccent : room ? t.text : t.dim, w);
-        grid.text(at, row, room ? what : 'no room', t.dim, Math.max(0, x + w - at));
-      });
-      grid.text(x, y + PLACES.length + 2, this.error || 'Enter to choose · Esc to go back', this.error ? t.error : t.dim, w);
+      this.place.draw(grid, t, name);
       return;
     }
     const inner = box(grid, t, `${name}: which folder?`, 70, BROWSER_HEIGHT);
@@ -405,6 +419,7 @@ export class Confirm {
 
 const KEYS = [
   ['c', 'new session'],
+  ['H', 'history: resume an earlier conversation'],
   ['v  -', 'split: new session to the right, or below'],
   ['h j k l, arrows', 'move between panes'],
   ['1 to 9', 'go to a session'],
@@ -426,7 +441,7 @@ const MENU = [
   ['c', 'new session'], ['o', 'next that needs you'], ['v', 'split to the right'], ['-', 'split below'],
   ['1-9', 'go to a session', null], ['hjkl', 'move between panes', null], ['w', 'workspaces'], ['z', 'zoom'],
   ['f', 'files'], ['p', 'plan'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
-  ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['?', 'all keys'],
+  ['H', 'history'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['?', 'all keys'],
 ];
 
 /** Shows the keys that can follow the command key, above the last row. As many as fit, and each can be clicked. */
@@ -477,6 +492,109 @@ export class Help {
     });
     grid.text(x, y + keys.length + 2, 'Any key to close', t.dim, w);
     grid.area(0, 0, grid.cols, grid.rows, { type: 'dialog', value: true });
+  }
+}
+
+/**
+ * Recent conversations of every tool. `items` is [{ agent, id, title, cwd, time, busy }], newest
+ * first. Typing searches. `onDone(item, dir)` resumes one; `isHere(item)` says it's already open
+ * in kittmux, so there's no need to ask where it goes.
+ */
+export class HistoryList {
+  constructor({ items, cwd, places = null, dir = 'row', isHere, onDone }) {
+    this.items = items;
+    this.cwd = cwd;
+    this.place = places && new PlaceStep(places, dir);
+    this.isHere = isHere;
+    this.onDone = onDone;
+    this.search = new TextField('');
+    this.onlyHere = false;
+    this.step = 'list';
+    this.index = 0;
+    this.error = '';
+  }
+
+  get shown() {
+    const words = this.search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    return this.items.filter((c) => {
+      const text = `${c.agent.name} ${c.title} ${c.cwd}`.toLowerCase();
+      return (!this.onlyHere || c.cwd === this.cwd) && words.every((word) => text.includes(word));
+    });
+  }
+
+  input(token) {
+    this.error = '';
+    const key = token.type === 'key' ? keyName(token.raw) : '';
+    if (key === 'ctrl+c') return true;
+    if (this.step === 'place') {
+      if (key === 'esc') this.step = 'list';
+      else if (this.place.key(key)) return this.#finish();
+      return false;
+    }
+    const n = this.shown.length;
+    if (key === 'esc') return true;
+    if (key === 'enter') return this.#choose();
+    if (key === 'up') this.index = Math.max(0, this.index - 1);
+    else if (key === 'down') this.index = Math.max(0, Math.min(n - 1, this.index + 1));
+    else if (key === 'pageup') this.index = Math.max(0, this.index - 10);
+    else if (key === 'pagedown') this.index = Math.max(0, Math.min(n - 1, this.index + 10));
+    else {
+      if (key === 'tab') this.onlyHere = !this.onlyHere;
+      else this.search.input(token);
+      this.index = 0;
+    }
+    return false;
+  }
+
+  click(value) {
+    this.error = '';
+    if (this.step === 'place') return this.place.choose(value) && this.#finish();
+    this.index = value;
+    return this.#choose();
+  }
+
+  #choose() {
+    const item = this.shown[this.index];
+    if (!item) return false;
+    if (this.isHere(item)) return this.#finish();
+    if (item.busy) this.error = 'It\'s open in another window. Close it there first';
+    else if (!this.place) return this.#finish();
+    else this.step = 'place';
+    return false;
+  }
+
+  #finish() {
+    this.onDone(this.shown[this.index], this.place?.dir ?? null);
+    return true;
+  }
+
+  draw(grid, t) {
+    const items = this.shown;
+    if (this.step === 'place') {
+      this.place.draw(grid, t, items[this.index].agent.name);
+      return;
+    }
+    const { x, y, w, h } = box(grid, t, 'Recent conversations', 90, 24);
+    this.search.draw(grid, t, x, y, w);
+    const room = Math.max(1, h - 4);
+    const first = Math.max(0, Math.min(this.index - Math.floor(room / 2), items.length - room));
+    const now = Date.now();
+    items.slice(first, first + room).forEach((c, i) => {
+      const on = first + i === this.index;
+      const row = y + 2 + i;
+      const end = c.busy && !this.isHere(c) ? `open · ${ago(c.time, now)}` : ago(c.time, now);
+      const place = w >= 60 ? fit(path.basename(c.cwd) || c.cwd, 16) : '';
+      const endAt = x + w - textWidth(end);
+      const placeAt = x + w - 12 - textWidth(place) - 1;
+      const at = grid.text(x, row, `${on ? '❯' : ' '} ${c.agent.name.padEnd(13)}`, on ? t.strongAccent : t.dim, w);
+      grid.text(at, row, c.title, on ? t.strong : t.text, Math.max(0, (place ? placeAt : endAt) - at - 1));
+      grid.text(placeAt, row, place, t.dim);
+      grid.text(endAt, row, end, t.dim);
+      grid.area(x, row, w, 1, { type: 'dialog', value: first + i });
+    });
+    if (!items.length) grid.text(x + 2, y + 2, this.items.length ? 'Nothing matches' : 'No conversations on this computer yet', t.dim, w - 2);
+    const hint = `Type to search · Enter to resume · Tab: ${this.onlyHere ? 'all folders' : 'this folder only'} · Esc`;
+    if (h >= 4) grid.text(x, y + h - 1, this.error || hint, this.error ? t.error : t.dim, w);
   }
 }
 

@@ -25,12 +25,13 @@ export class Pane extends EventEmitter {
   #top = null;
   #started = 0;
 
-  constructor({ id, agent = null, cwd, conversation = null }) {
+  constructor({ id, agent = null, cwd, conversation = null, exact = false }) {
     super();
     this.id = id;
     this.agent = agent && findAgent(agent);
     this.cwd = cwd;
     this.conversation = conversation;
+    this.exact = exact === true; // Chosen from the history, so it's the tool's own id.
     this.session = null;
     this.since = 0; // When its conversation started, or 0 if it continues an older one.
     this.status = this.agent ? 'unknown' : 'shell';
@@ -50,7 +51,7 @@ export class Pane extends EventEmitter {
   }
 
   saved() {
-    return { id: this.id, agent: this.agent?.id ?? null, cwd: this.cwd, conversation: this.conversation };
+    return { id: this.id, agent: this.agent?.id ?? null, cwd: this.cwd, conversation: this.conversation, ...(this.exact && { exact: true }) };
   }
 
   /** Starts the program. With `resume`, continues the saved conversation where possible. */
@@ -88,8 +89,9 @@ export class Pane extends EventEmitter {
   #command(resume, shared) {
     if (!this.agent) return resolveShell();
     let args;
-    if (resume) args = this.agent.resume(this.conversation, shared);
+    if (resume) args = this.agent.resume(this.conversation, shared, this.exact);
     else {
+      this.exact = false;
       this.conversation = randomUUID();
       args = this.agent.start(this.conversation);
     }
