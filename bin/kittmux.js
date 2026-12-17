@@ -11,6 +11,11 @@ async function run(args) {
     console.log(HELP);
     return 0;
   }
+  if (args.includes('--version') || args.includes('-v')) {
+    const { version } = await import('../src/system/version.js');
+    console.log(`kittmux ${version}`);
+    return 0;
+  }
   // Everything else is loaded from here, after checking the version of Node.
   const { main } = await import('../src/main.js');
   return main(args);

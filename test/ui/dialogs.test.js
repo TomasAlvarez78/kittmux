@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { SettingsDialog, drawKeyMenu } from '../../src/ui/dialogs/index.js';
 import { Grid } from '../../src/ui/render.js';
 import { Settings } from '../../src/system/settings.js';
@@ -24,6 +25,15 @@ test('settings stay readable in a narrow window', () => {
   for (const r of draw(22, 30, (s) => s.set('theme', 'catppuccin-mocha')).filter((l) => l.includes('‹'))) {
     assert.match(r, /^│.*│$/);
   }
+});
+
+test('settings show the version on the bottom edge, when it fits', () => {
+  const { version } = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  for (const [cols, rows] of [[80, 40], [80, 10], [30, 5]]) {
+    const edge = draw(cols, rows).find((r) => r.includes('╰'));
+    assert.ok(edge.trim().endsWith(` kittmux ${version} ─╯`), edge);
+  }
+  assert.match(draw(14, 10).at(-1), /^╰─+╯$/);
 });
 
 test('the selected setting is visible even in a tiny window', () => {

@@ -9,6 +9,7 @@ import { Session } from '../terminal/session.js';
 import { Settings } from '../system/settings.js';
 import { Store } from './state.js';
 import { locateTool, setToolPaths } from '../system/tools.js';
+import { version } from '../system/version.js';
 
 const sleep = (ms, value) => new Promise((resolve) => { setTimeout(resolve, ms, value); });
 
@@ -62,6 +63,7 @@ export async function doctor() {
   };
 
   console.log('System');
+  report('info', 'kittmux', version);
   report('info', 'OS', `${process.platform} ${process.arch} ${os.release()}`);
   const [major, minor] = process.versions.node.split('.').map(Number);
   // Older versions translate console input on Windows and drop mouse reports and paste markers.

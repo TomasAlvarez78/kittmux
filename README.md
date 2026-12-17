@@ -22,6 +22,7 @@ To type just `kittmux` from any folder, run `npm link` here once. On Windows Ter
 | `kittmux --fresh` | Starts empty. The previous layout is kept as `state.previous.json` |
 | `kittmux doctor` | Checks Node, terminal support and your AI tools |
 | `kittmux doctor --keys` | Shows what each key press and click sends |
+| `kittmux --version` | Shows the version |
 
 ### Before using it in Windows Terminal
 
@@ -187,6 +188,7 @@ to set the clipboard (OSC 52), such as kitty, Ghostty or Windows Terminal. macOS
 Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, alerts, where the AI tools are, theme (Terminal, Catppuccin Mocha,
 Tokyo Night, Gruvbox, Nord), accent colour and the command key. Themes colour kittmux's own parts, not the programs
 inside it. Settings are kept in `settings.json`, in the folder listed under Security.
+The bottom edge of the window shows the version that's running.
 
 ### Themes
 

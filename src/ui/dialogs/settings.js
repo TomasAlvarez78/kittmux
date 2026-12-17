@@ -1,5 +1,6 @@
 import { SETTINGS } from '../../system/settings.js';
 import { locateTool } from '../../system/tools.js';
+import { version } from '../../system/version.js';
 import { keyName } from '../../terminal/input.js';
 import { fit, textWidth } from '../render.js';
 import { box } from './box.js';
@@ -61,6 +62,8 @@ export class SettingsDialog {
 
   draw(grid, t) {
     const { x, y, w, h } = box(grid, t, 'Settings', 58, this.rows.length + 4);
+    const about = ` kittmux ${version} `;
+    if (h > 0 && w >= about.length) grid.text(x + w - about.length, y + h, about, t.dim);
     const hint = h >= 4; // A tiny window has room for settings only.
     const room = Math.max(1, hint ? h - 2 : h);
     const first = Math.max(0, Math.min(this.index - room + 1, this.rows.length - room));
