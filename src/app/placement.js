@@ -1,14 +1,16 @@
+import { SETTINGS } from '../system/settings.js';
 import * as layout from './layout.js';
 
-export const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
+const MIN_PANES = 40; // With less room than this beside the panel, the panel covers the panes.
 
 /** Where everything goes in the window: the sidebar, the panes and the panel. The last row is the footer. */
 export class Placement {
+  #panelWidth = null; // While its edge is being dragged.
+
   constructor({ settings, stdout, panel }) {
     this.settings = settings;
     this.stdout = stdout;
     this.panel = panel;
-    this.panelWidth = null; // While its edge is being dragged.
   }
 
   /** The sidebar's width, or 0 if it's hidden or there's no room for it. */
@@ -25,11 +27,23 @@ export class Placement {
     if (!this.panel.tab) return null;
     const left = this.sidebarWidth;
     const total = Math.max(1, this.stdout.columns - left);
-    const width = this.panelWidth ?? this.settings.get('panelWidth');
+    const width = this.#panelWidth ?? this.settings.get('panelWidth');
     const covers = this.panel.wide || total - width < MIN_PANES;
     if (covers && !this.panel.focused) return null;
     const w = covers ? total : width;
     return { x: left + total - w, y: 0, w, h: Math.max(1, this.stdout.rows - 1), covers };
+  }
+
+  /** Moves the panel's edge to a column, within what's allowed. It's saved when the drag ends. */
+  dragPanel(x) {
+    const { min, max } = SETTINGS.panelWidth;
+    const room = this.stdout.columns - this.sidebarWidth - MIN_PANES;
+    this.#panelWidth = Math.max(min, Math.min(max, room, this.stdout.columns - x));
+  }
+
+  endPanelDrag() {
+    this.settings.set('panelWidth', this.#panelWidth);
+    this.#panelWidth = null;
   }
 
   /** Where the panes are, all together. */

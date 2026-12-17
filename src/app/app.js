@@ -8,7 +8,6 @@ import { MOUSE_OFF, MOUSE_ON } from '../terminal/mouse.js';
 import { setKittyMode } from '../ui/cats.js';
 import { Panel } from '../ui/panel/index.js';
 import { Commands, DIRECTIONS } from './commands.js';
-import * as layout from './layout.js';
 import { Placement } from './placement.js';
 import { Pointer } from './pointer.js';
 import { Renderer } from './renderer.js';
@@ -186,8 +185,7 @@ export class App {
     } else if (this.#view.mode === 'resize') {
       const direction = DIRECTIONS[keyName(token.raw)];
       if (direction) {
-        const ws = this.workspaces.active;
-        ws.tree = layout.resize(ws.tree, ws.focused, direction);
+        this.workspaces.active.resize(direction);
         this.workspaces.arrange();
       } else {
         this.#view.mode = 'normal';

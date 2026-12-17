@@ -1,7 +1,7 @@
+import { WORD } from '../system/text.js';
 import { formatMarkdown, formatPlain } from './markdown.js';
 import { measure } from './render.js';
 
-const WORD = /[\p{L}\p{N}\p{M}_\-./\\~:@%+?=&#$]/u;
 const BASES = { text: 'text', head: 'strongAccent', code: 'note', link: 'accent', dim: 'dim' };
 const FLAGS = { b: '1', i: '3', u: '4', s: '9' };
 

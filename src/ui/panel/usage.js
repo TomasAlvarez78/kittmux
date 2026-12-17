@@ -1,5 +1,5 @@
 import { agents } from '../../agents/index.js';
-import { History, calendar, lastDays, showAmount } from '../../agents/shared/totals.js';
+import { DailyTotals, calendar, lastDays, showAmount } from '../../agents/shared/totals.js';
 import { locateTool } from '../../system/tools.js';
 import { fit } from '../render.js';
 
@@ -11,7 +11,7 @@ export class Usage {
 
   constructor(onChange, store) {
     this.onChange = onChange;
-    this.history = new History(store);
+    this.history = new DailyTotals(store);
     this.chosen = null; // The day clicked in a graph, as { agent, day }.
     this.tools = [];
     this.read = 0;

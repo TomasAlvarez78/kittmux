@@ -7,7 +7,7 @@ import { antigravityDaily, protobuf } from '../../src/agents/antigravity/usage.j
 import { claudeDaily } from '../../src/agents/claude/usage.js';
 import { copilotDaily } from '../../src/agents/copilot/usage.js';
 import { dayOf } from '../../src/agents/shared/daily.js';
-import { History, calendar, lastDays, showAmount } from '../../src/agents/shared/totals.js';
+import { DailyTotals, calendar, lastDays, showAmount } from '../../src/agents/shared/totals.js';
 import { tempDir } from '../helpers/temp.js';
 
 const home = tempDir();
@@ -124,15 +124,15 @@ test('Antigravity tokens, and a format that changes', async () => {
 test('daily totals outlive the logs', () => {
   const dir = fs.mkdtempSync(path.join(home, 'state-'));
   const store = { dir, write: (file, data) => fs.writeFileSync(file, JSON.stringify(data)) };
-  new History(store).add('claude', { '2026-12-01': 50, '2026-12-02': 5 });
-  const history = new History(store);
+  new DailyTotals(store).add('claude', { '2026-12-01': 50, '2026-12-02': 5 });
+  const history = new DailyTotals(store);
   history.add('claude', { '2026-12-01': 20, '2026-12-02': 8 }); // Some logs were deleted.
-  assert.deepEqual(new History(store).days('claude'), { '2026-12-01': 50, '2026-12-02': 8 });
+  assert.deepEqual(new DailyTotals(store).days('claude'), { '2026-12-01': 50, '2026-12-02': 8 });
   assert.deepEqual(history.days('agy'), {});
   fs.writeFileSync(path.join(dir, 'usage.json'), '{"tools":{"claude":{"x":1,"2026-12-01":"9","2026-12-03":2}}}');
-  assert.deepEqual(new History(store).days('claude'), { '2026-12-03': 2 });
+  assert.deepEqual(new DailyTotals(store).days('claude'), { '2026-12-03': 2 });
   fs.writeFileSync(path.join(dir, 'usage.json'), 'damaged');
-  assert.deepEqual(new History(store).days('claude'), {});
+  assert.deepEqual(new DailyTotals(store).days('claude'), {});
 });
 
 test('the calendar has whole weeks from Monday, with no day missing or repeated', () => {

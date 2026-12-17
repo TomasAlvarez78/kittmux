@@ -3,7 +3,7 @@ import path from 'node:path';
 import { dayOf } from './daily.js';
 
 /** Keeps the daily totals, because the tools delete old logs. */
-export class History {
+export class DailyTotals {
   constructor(store) {
     this.store = store;
     this.file = path.join(store.dir, 'usage.json');

@@ -70,6 +70,24 @@ export class Workspaces {
     else this.save();
   }
 
+  renameWorkspace(ws, name) {
+    ws.name = name;
+    this.save();
+  }
+
+  /** Gives a session the user's own name. An empty one brings the automatic name back. */
+  renameSession(pane, name) {
+    pane.label = name;
+    this.save();
+  }
+
+  /** Shows only the focused session, or all of them again. */
+  toggleZoom() {
+    this.active.zoomed = !this.active.zoomed;
+    this.arrange();
+    this.save();
+  }
+
   /** Names the sessions by what they're about. Returns whether a name changed. */
   findTopics() {
     const on = this.settings.get('topics');

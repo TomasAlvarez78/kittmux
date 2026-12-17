@@ -1,9 +1,6 @@
-import { SETTINGS } from '../system/settings.js';
 import { encode } from '../terminal/input.js';
 import { encodeMouse } from '../terminal/mouse.js';
 import { Selection } from '../terminal/selection.js';
-import * as layout from './layout.js';
-import { MIN_PANES } from './placement.js';
 
 const RESIZE_DELAY = 60; // Programs redraw on every resize, so don't pass on each step of a drag.
 const DOUBLE_CLICK = 400;
@@ -14,8 +11,7 @@ export class Pointer {
   #lastClick = { time: 0 };
   #resizeTimer = null;
 
-  constructor({ stdout, settings, placement, renderer, workspaces, panel, view, commands }) {
-    this.stdout = stdout;
+  constructor({ settings, placement, renderer, workspaces, panel, view, commands }) {
     this.settings = settings;
     this.placement = placement;
     this.renderer = renderer;
@@ -95,7 +91,7 @@ export class Pointer {
       move: (e) => {
         moved ||= e.x !== x || e.y !== y;
         if (!moved) return;
-        ws.tree = layout.drag(ws.tree, handle, e.x, e.y);
+        ws.drag(handle, e.x, e.y);
         this.#resizeTimer ??= setTimeout(() => {
           this.#resizeTimer = null;
           this.workspaces.arrange();
@@ -178,18 +174,17 @@ export class Pointer {
   }
 
   #dragPanel(from) {
+    let moved = false;
     const finish = () => {
-      if (this.placement.panelWidth === null) return;
-      this.settings.set('panelWidth', this.placement.panelWidth);
-      this.placement.panelWidth = null;
+      if (!moved) return;
+      this.placement.endPanelDrag();
       this.workspaces.arrange();
     };
     this.#drag = {
       move: (e) => {
-        if (this.placement.panelWidth === null && e.x === from.x) return;
-        const { min, max } = SETTINGS.panelWidth;
-        const room = this.stdout.columns - this.placement.sidebarWidth - MIN_PANES;
-        this.placement.panelWidth = Math.max(min, Math.min(max, room, this.stdout.columns - e.x));
+        moved ||= e.x !== from.x;
+        if (!moved) return;
+        this.placement.dragPanel(e.x);
         this.#resizeTimer ??= setTimeout(() => {
           this.#resizeTimer = null;
           this.workspaces.arrange();

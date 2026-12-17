@@ -13,6 +13,7 @@ const CHECK_EVERY = 1000;
 const MIN_VIEW = 4; // Rows for the tab, and for the note under it.
 const MIN_NOTE = 3;
 const DOUBLE_CLICK = 400;
+const NO_SESSION = {}; // Stands for the session when there's none.
 const USAGE_FRESH = 30_000; // Opening the tab again this soon doesn't read it again.
 
 /** The panel beside the sessions. It follows the focused one. */
@@ -56,6 +57,7 @@ export class Panel {
 
   #open(tab) {
     this.tab = tab;
+    this.#prepare();
     this.#timer ??= setInterval(() => this.visible && this.#refresh() && this.onChange(), CHECK_EVERY).unref();
   }
 
@@ -73,6 +75,7 @@ export class Panel {
     const fromSession = !this.focused;
     if (!this.settings.get('note')) this.settings.set('note', true);
     if (!this.tab) this.show(this.tabs.includes(this.#lastTab) ? this.#lastTab : 'files');
+    this.#prepare();
     this.#noteFromSession = fromSession;
     this.focused = true;
     this.inNote = true;
@@ -127,38 +130,33 @@ export class Panel {
   /** Says which session to show, as { pane, cwd, shared }. */
   follow(target) {
     this.target = target;
+    this.#prepare();
+  }
+
+  /** Reads what the open tab and the to-do need the first time. Drawing only uses what's here. */
+  #prepare() {
+    if (!this.target || !this.tab) return;
+    const { pane, cwd, shared } = this.target;
+    const views = { plan: this.#plans, prompts: this.#prompts }[this.tab];
+    if (views) {
+      const key = pane ?? NO_SESSION;
+      if (!views.has(key)) views.set(key, this.tab === 'plan' ? new Plan(pane, shared) : new Prompts(pane));
+      views.get(key).shared = shared;
+    } else if (this.tab === 'files' && !this.#files.has(cwd)) this.#files.set(cwd, new Files(cwd));
+    if (this.settings.get('note') && !this.#notes.has(cwd)) this.#notes.set(cwd, new Note(cwd, this.onChange));
   }
 
   get view() {
     if (this.tab === 'usage') return this.#usage;
     if (!this.tab || !this.target) return null;
-    const { pane, cwd, shared } = this.target;
-    if (this.tab === 'plan') {
-      if (!pane) return new Plan(null, false);
-      let plan = this.#plans.get(pane);
-      if (!plan) this.#plans.set(pane, plan = new Plan(pane, shared));
-      plan.shared = shared;
-      return plan;
-    }
-    if (this.tab === 'prompts') {
-      if (!pane) return new Prompts(null);
-      let prompts = this.#prompts.get(pane);
-      if (!prompts) this.#prompts.set(pane, prompts = new Prompts(pane));
-      prompts.shared = shared;
-      return prompts;
-    }
-    let view = this.#files.get(cwd);
-    if (!view) this.#files.set(cwd, view = new Files(cwd));
-    return view;
+    const { pane, cwd } = this.target;
+    const views = { plan: this.#plans, prompts: this.#prompts }[this.tab];
+    return (views ? views.get(pane ?? NO_SESSION) : this.#files.get(cwd)) ?? null;
   }
 
   /** The to-do of the session's folder. */
   get note() {
-    if (!this.target) return null;
-    const { cwd } = this.target;
-    let note = this.#notes.get(cwd);
-    if (!note) this.#notes.set(cwd, note = new Note(cwd, this.onChange));
-    return note;
+    return this.#notes.get(this.target?.cwd) ?? null;
   }
 
   get viewer() {

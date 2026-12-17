@@ -61,7 +61,8 @@ export class Commands {
     else if (key === 'D') this.#closeWorkspace(this.workspaces.active);
     else if (PANEL_KEYS[key]) this.#togglePanel(PANEL_KEYS[key]);
     else if (key === 't') {
-      this.panel.visible = this.placement.panelArea() !== null;
+      this.workspaces.updatePanel();
+      this.workspaces.followPanel();
       this.panel.toggleNote();
       if (!this.panel.focused) this.panel.leave();
       this.workspaces.arrange();
@@ -84,9 +85,7 @@ export class Commands {
       if (pane.session?.term.buffer.active.baseY) this.view.mode = 'scroll';
       else this.renderer.say('Nothing to scroll back to. This program may have its own scrolling.');
     } else if (key === 'z') {
-      this.workspaces.active.zoomed = !this.workspaces.active.zoomed;
-      this.workspaces.arrange();
-      this.workspaces.save();
+      this.workspaces.toggleZoom();
     } else if (direction) {
       const id = layout.neighbour(this.placement.place(this.workspaces.active).panes, pane.id, direction);
       if (id !== null) this.workspaces.focus(id);
@@ -140,8 +139,7 @@ export class Commands {
       title: 'Rename workspace',
       name: ws.name,
       onDone: (name) => {
-        ws.name = name;
-        this.workspaces.save();
+        this.workspaces.renameWorkspace(ws, name);
       },
     });
   }
@@ -152,8 +150,7 @@ export class Commands {
       name: pane.label,
       hint: 'Enter to save · Empty for the automatic name · Esc to cancel',
       onDone: (name) => {
-        pane.label = name;
-        this.workspaces.save();
+        this.workspaces.renameSession(pane, name);
       },
     });
   }

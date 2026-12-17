@@ -1,9 +1,9 @@
-const WORD = /[\p{L}\p{N}\p{M}_\-./\\~:@%+?=&#$]/u;
+import { WORD } from '../system/text.js';
 
 /**
  * Text selected in a pane, from `anchor` to `head`, both included. Each is { x, line },
- * where `line` counts from the top of the scrollback. `trimmed` follows old lines
- * being dropped, so the selection stays on its text.
+ * where `line` counts from the top of the scrollback. Markers follow
+ * old lines being dropped, so the selection stays on its text.
  */
 export class Selection {
   #markers;

@@ -42,7 +42,7 @@ export class Prompts {
   #show() {
     const { text, answer } = this.prompts[this.index];
     const asked = text.split('\n').map((l) => `> ${l}`).join('\n');
-    const said = this.hasAnswers ? answer || '*No answer yet*' : '*Antigravity\'s answers can\'t be read*';
+    const said = this.hasAnswers ? answer || '*No answer yet*' : `*${this.pane.agent.name}'s answers can't be read*`;
     this.viewer.show(this.prompts[this.index], `${asked}\n\n${said}`, true);
   }
 

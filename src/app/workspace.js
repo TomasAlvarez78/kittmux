@@ -45,6 +45,16 @@ export class Workspace {
     if (this.focused === pane.id) this.focused = order[i + 1] ?? order[i - 1] ?? null;
   }
 
+  /** Moves the edge of the focused pane one step. */
+  resize(direction) {
+    this.tree = layout.resize(this.tree, this.focused, direction);
+  }
+
+  /** Moves a divider (see layout.js) to a place on screen. */
+  drag(divider, x, y) {
+    this.tree = layout.drag(this.tree, divider, x, y);
+  }
+
   saved() {
     return {
       id: this.id,
