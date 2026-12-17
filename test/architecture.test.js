@@ -29,11 +29,12 @@ const NETWORK = /\b(?:fetch|WebSocket|EventSource|getBuiltinModule)\s*\(/;
 const folderOf = (file) => file.split('/')[1];
 const toolOf = (file) => /^src\/agents\/([^/]+)\//.exec(file)?.[1];
 
-const withoutComments = (text) => text.replace(/^\s*(?:\/\/|\/?\*).*$|(?<=[\s;{}])\/\/ .*$/gm, '');
+// Lines that are only a comment, and comments after code. A line with code after a comment stays whole.
+const withoutComments = (text) => text.replace(/^\s*(?:\/\/.*|\/?\*(?:(?!\*\/).)*(?:\*\/\s*)?)$|(?<=[\s;{}])\/\/ .*$/gm, '');
 
 /** What a file imports, as [name, ...], also with import() and require(). A name that isn't a plain string is null. */
 function importsOf(code) {
-  const always = [...code.matchAll(/(?:^|;)\s*(?:import|export)\b[^;'"`(]*(['"])([^'"\n]+)\1/gm)]
+  const always = [...code.matchAll(/(?:^|;|\*\/)\s*(?:import|export)\b[^;'"`(]*(['"])([^'"\n]+)\1/gm)]
     .filter(([all]) => /\bfrom\s*['"]|\bimport\s*['"]/.test(all)).map(([, , name]) => name);
   const loaded = [...code.matchAll(/(?<![.\w$])(?:import|require)\s*\(\s*([^)]*?)\s*\)/g)]
     .map(([, name]) => /^(['"`])([^'"`$]+)\1$/.exec(name)?.[2] ?? null);
@@ -148,6 +149,9 @@ test('each rule of the architecture finds what breaks it', () => {
   finds('src/system/a.js', 'import net from \'node:net\';', /node:net, which isn't allowed/);
   finds('src/system/a.js', 'import net from \'net\';', /uses net, which isn't allowed/);
   finds('src/system/a.js', 'await fetch(url);', /network/);
+  // Code after a comment, on the same line.
+  for (const text of ['/* a */ fetch(url);', ' * a */ fetch(url);']) finds('src/system/a.js', text, /network/);
+  for (const text of ['/* a */ import \'node:http\';', '/* a */ import http from \'node:http\';']) finds('src/system/a.js', text, /node:http, which isn't allowed/);
   // However it's written.
   for (const text of ['import { x } from "../app/app.js";', 'import "../app/app.js"', 'const a = 1; import a from \'../app/app.js\';', 'export * from "../app/app.js";',
     'import{x}from"../app/app.js"', 'import {\n  x,\n} from "../app/app.js";', 'await import ("../app/app.js")', 'require (`../app/app.js`)', 'import(\n  \'../app/app.js\',\n)']) {
