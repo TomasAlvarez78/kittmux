@@ -274,8 +274,19 @@ If security software blocks kittmux, ask IT. Don't work around it.
 
 ## Development
 
-`npm test` runs the tests. `scripts/port-rules.py` regenerates the status rules from herdr's.
-See `NOTICE` for what is adapted from herdr.
+The code is in folders by what it's responsible for, and each one may only use some of the others:
+
+| Folder | What it has |
+|---|---|
+| `src/app` | Runs the window: workspaces, sessions, mouse, commands and saving |
+| `src/ui` | What's on screen: side panel, dialogs, to-do, sidebar and themes |
+| `src/agents` | One folder per AI tool |
+| `src/terminal` | Runs programs, and reads keys and the mouse |
+| `src/system` | Files, settings, finding programs and alerts |
+
+`npm test` runs the tests, and one of them checks those rules. [AGENTS.md](AGENTS.md) explains them, for people and for AI
+tools, and has [steps for adding](.claude/skills/extend-kittmux/SKILL.md) an AI tool, a tab, a dialog, a setting or a key.
+`scripts/port-rules.py` regenerates the status rules from herdr's. See `NOTICE` for what is adapted from herdr.
 
 ## License
 
