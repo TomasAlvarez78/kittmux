@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { setup, unix } from '../helpers/window.js';
+import { SHELL, setup, unix } from '../helpers/window.js';
 
 test('the files panel shows folders and files beside the session', unix, async () => {
   const { dir, open } = setup();
@@ -107,7 +107,7 @@ test('the plan panel follows the session and its changes', unix, async () => {
   // Another session doesn't show this one's plan.
   await s.keys('\x1b');
   await sleep(100);
-  await s.keys('\x02', '-', '5', '\r', '\r');
+  await s.keys('\x02', '-', SHELL, '\r', '\r');
   await s.sees(/This isn't an AI session/);
   await s.click('1  ');
   await s.sees(/Better step/);

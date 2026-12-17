@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { tempDir } from '../helpers/temp.js';
-import { bin, setup, unix } from '../helpers/window.js';
+import { SHELL, bin, setup, unix } from '../helpers/window.js';
 
 test('it offers to restart when its code changes, and only if the new code works', unix, async () => {
   const root = path.join(path.dirname(bin), '..');
@@ -52,7 +52,7 @@ test('it offers to restart when its code changes, and only if the new code works
     if (!i) fs.writeFileSync(footer, hint.replace('then ? for keys', 'then ? for the NEWER keys'));
   }
   // A shell has to be agreed to.
-  await s.keys('\x02', 'c', '5', '\r', '\r');
+  await s.keys('\x02', 'c', SHELL, '\r', '\r');
   await s.sees(/2 Shell/);
   fs.appendFileSync(app, '\n');
   await s.sees(/New version/);

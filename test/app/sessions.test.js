@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Session } from '../../src/terminal/session.js';
-import { bin, setup, unix } from '../helpers/window.js';
+import { SHELL, bin, setup, unix } from '../helpers/window.js';
 
 test('split, type, resize, zoom, quit and restore', unix, async () => {
   const { dir, open } = setup();
@@ -14,7 +14,7 @@ test('split, type, resize, zoom, quit and restore', unix, async () => {
   await s.sees(/left-42/);
   await s.keys('\x02', 'v');
   await s.sees(/New session/);
-  await s.keys('5', '\r', '\r');
+  await s.keys(SHELL, '\r', '\r');
   await s.sees(/2 Shell.*\n/);
   await s.keys('stty size\r');
   await s.sees(/28 47/);
@@ -51,7 +51,7 @@ test('agent status, resume, and falling back to a new conversation', unix, async
   await s.keys('n', 'ask\r');
   await s.sees(/▲ waiting for you/);
   const id = s.saved().workspaces[0].panes[0].conversation;
-  await s.keys('\x02', 'v', '5', '\r', '\r');
+  await s.keys('\x02', 'v', SHELL, '\r', '\r');
   await s.sees(/2 Shell/);
   // Finishing while another pane is focused shows as done.
   await s.keys('\x02', 'h', 'later\r', '\x02', 'l');
@@ -115,7 +115,7 @@ test('workspaces keep their own sessions, which go on running when hidden', unix
   await s.sees(/Client A: which folder/);
   await s.keys('\r');
   await s.sees(/New session ─/);
-  await s.keys('5', '\r');
+  await s.keys(SHELL, '\r');
   await s.sees(/▎Client A/);
   await s.sees(/1 Shell/);
   assert.doesNotMatch(s.screen(), /Claude Code/);
@@ -158,7 +158,7 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   fs.mkdirSync(path.join(dir, 'proj', 'website'));
   const s = open('shell');
   await s.sees(/1 Shell/);
-  await s.keys('\x02', 'c', '5', '\r');
+  await s.keys('\x02', 'c', SHELL, '\r');
   await s.sees(/which folder/);
   await s.sees(/Opens in \S*\/proj *│/);
   await s.click('client a/');
@@ -169,7 +169,7 @@ test('sessions start in the folder chosen in the browser', unix, async () => {
   await s.keys('\r');
   await s.sees(/2 Shell/);
   assert.equal(s.saved().workspaces[0].panes[1].cwd, path.join(dir, 'proj', 'client a', 'café'));
-  await s.keys('\x02', 'c', '5', '\r', '\x1b[D', '\x1b[D', 'web');
+  await s.keys('\x02', 'c', SHELL, '\r', '\x1b[D', '\x1b[D', 'web');
   await s.sees(/ website\//);
   await s.sees(/No folder at \S*\/web *│/);
   await s.keys('\r');
@@ -221,11 +221,11 @@ test('a split goes to the right or below, as chosen after the tool', unix, async
   await s.sees(/1 Shell/);
   const tree = () => s.saved().workspaces[0].layout;
   // v starts on Right, but Below can still be chosen.
-  await s.keys('\x02', 'v', '5');
+  await s.keys('\x02', 'v', SHELL);
   await s.sees(/Shell: where\?[^]*❯ 1 Right[^]*2 Below/);
   await s.keys('\x1b');
   await s.sees(/New session ─/);
-  await s.keys('5', 'j');
+  await s.keys(SHELL, 'j');
   await s.sees(/❯ 2 Below/);
   await s.keys('\r');
   await s.sees(/which folder/);
@@ -235,13 +235,13 @@ test('a split goes to the right or below, as chosen after the tool', unix, async
   await s.sees(/2 Shell/);
   assert.equal(tree().dir, 'col');
   // - starts on Below.
-  await s.keys('\x02', '-', '5');
+  await s.keys('\x02', '-', SHELL);
   await s.sees(/❯ 2 Below/);
   await s.keys('\r', '\r');
   await s.sees(/3 Shell/);
   assert.deepEqual([tree().b.dir, tree().b.a.id, tree().b.b.id], ['col', 2, 3]);
   // This one is now too low to split again, and c starts on what fits.
-  await s.keys('\x02', 'c', '5');
+  await s.keys('\x02', 'c', SHELL);
   await s.sees(/❯ 1 Right[^]*2 Below +no room/);
   await s.keys('j', '2');
   await s.sees(/❯ 1 Right[^]*too small for that/);

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { setup, unix } from '../helpers/window.js';
+import { SHELL, setup, unix } from '../helpers/window.js';
 
 test('everything clickable works', unix, async () => {
   const { open } = setup();
@@ -11,7 +11,7 @@ test('everything clickable works', unix, async () => {
   await s.sees(/1 Shell/);
   await s.click('+ New session');
   await s.sees(/New session ─/);
-  await s.click('5 Shell');
+  await s.click(`${SHELL} Shell`);
   await s.sees(/Shell: where\?/);
   await s.click('Right');
   await s.sees(/which folder/);
@@ -81,7 +81,7 @@ test('drag to resize, wheel to scroll, select to copy', unix, async () => {
   await s.keys('\r');
   await s.sees(/row 60 end/);
 
-  await s.keys('\x02', 'v', '5', '\r', '\r');
+  await s.keys('\x02', 'v', SHELL, '\r', '\r');
   await s.sees(/2 Shell/);
   const divider = s.screen().split('\n')[5].lastIndexOf('│') + 1;
   await s.drag([divider, 6], [divider + 15, 6]);
@@ -131,7 +131,7 @@ test('drags end cleanly when something else happens', unix, async () => {
   await s.mouse(0, [40, 3], true);
   assert.equal(s.clipboard, undefined);
   // A divider dragged away and back ends where it started.
-  await s.keys('\x02', 'v', '5', '\r', '\r');
+  await s.keys('\x02', 'v', SHELL, '\r', '\r');
   await s.sees(/2 Shell/);
   const column = () => s.screen().split('\n')[10].lastIndexOf('│') + 1;
   const at = column();

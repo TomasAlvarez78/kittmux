@@ -3,11 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { agents } from '../../src/agents/index.js';
 import { Session } from '../../src/terminal/session.js';
 import { tempDir } from './temp.js';
 
 export const bin = path.join(import.meta.dirname, '..', '..', 'bin', 'kittmux.js');
 export const unix = { skip: process.platform === 'win32' && 'uses Unix shells' };
+
+/** The key that picks a shell when starting a session: it comes after the AI tools. */
+export const SHELL = String(agents.length + 1);
 
 // A failed test must not leave its windows open, or the test run never ends.
 const opened = [];
@@ -88,6 +92,7 @@ echo run >> "${dir}/agy-runs"
     };
     s.mouse = (code, [x, y], up = false) => s.keys(`\x1b[<${code};${x};${y}${up ? 'm' : 'M'}`);
     s.click = async (where) => {
+      for (const end = Date.now() + 5000; typeof where === 'string' && !s.screen().includes(where) && Date.now() < end;) await sleep(30);
       const at = typeof where === 'string' ? s.at(where) : where;
       await s.mouse(0, at);
       await s.mouse(0, at, true);

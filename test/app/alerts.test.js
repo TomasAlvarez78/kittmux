@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { setup, unix } from '../helpers/window.js';
+import { SHELL, setup, unix } from '../helpers/window.js';
 
 test('alerts make a sound, also from a hidden workspace', unix, async () => {
   const { open } = setup();
@@ -10,7 +10,7 @@ test('alerts make a sound, also from a hidden workspace', unix, async () => {
   await s.sees(/args: --session-id/);
   await s.keys('askl\r');
   await s.sees(/● working/);
-  await s.keys('\x02', 'N', 'Other', '\r', '\r', '5', '\r');
+  await s.keys('\x02', 'N', 'Other', '\r', '\r', SHELL, '\r');
   await s.sees(/Main +1 waiting/);
   await sleep(300);
   assert.deepEqual(s.heard(), [1, mac ? 'Ping' : null]);
@@ -55,7 +55,7 @@ test('the waiting list covers every workspace and goes to a session', unix, asyn
   await s.keys('askl\r', '\x02', 'N', 'Other', '\r', '\r', '1', '\r');
   await s.sees(/▎Other/);
   await s.sees(/WAITING *│[^]*▲ Claude Code +now *│[^]*waiting · Main/);
-  await s.keys('later\r', '\x02', 'v', '5', '\r', '\r');
+  await s.keys('later\r', '\x02', 'v', SHELL, '\r', '\r');
   await s.sees(/waiting · Main[^]*✓ Claude Code +now *│[^]*done · Other/);
   await s.click('waiting · Main');
   await s.sees(/▎Main/);
