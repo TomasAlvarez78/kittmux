@@ -39,3 +39,30 @@ test('the Fancy style doesn\'t move what a click finds in the panes or the last 
   const after = (rows) => rows.map((row) => row.split(';').filter((part) => Number(part.split(':')[0]) >= 25).join(';'));
   assert.deepEqual(after(boxed.hits), after(plain.hits));
 });
+
+test('the Fancy side panel is a box, with the to-do in another, and clicks land where they did', { skip }, async () => {
+  for (const inNote of [false, true]) {
+    const options = { cols: 120, rows: 32, panel: 'files', inNote };
+    const plain = await drawScene(['plain', { ...options, settings: { theme: 'nord' } }]);
+    const boxed = await drawScene(['fancy', { ...options, settings: { theme: 'nord', style: 'fancy' } }]);
+    const after = (rows) => rows.map((row) => row.split(';').filter((part) => Number(part.split(':')[0]) >= 25).join(';'));
+    assert.deepEqual(after(boxed.hits), after(plain.hits));
+    const panel = boxed.text.map((row) => row.slice(75));
+    assert.match(panel[1], /^╭━━━━━─+╮$/);
+    assert.ok(panel.some((row) => /^├── TODO\.md · Saved ─+ × ─┤$/.test(row)), panel.join('\n'));
+    assert.match(panel[30], /^╰─ .*╯$/);
+  }
+});
+
+test('the Fancy side panel keeps its box whole at any width', { skip }, async () => {
+  for (let width = 24; width <= 46; width += 2) {
+    const { text } = await drawScene(['fancy', { cols: 140, rows: 30, panel: 'files', settings: { style: 'fancy', panelWidth: width } }]);
+    const panel = text.slice(0, -1).map((row) => row.slice(140 - width));
+    const where = `${width}:\n${panel.join('\n')}`;
+    assert.equal(panel[1][1], '╭', where);
+    assert.equal(panel[1].at(-1), '╮', where);
+    for (const row of panel.slice(2, -1)) assert.ok('│├'.includes(row[1]) && '│┤'.includes(row.at(-1)), where);
+    assert.equal(panel.at(-1)[1], '╰', where);
+    assert.equal(panel.at(-1).at(-1), '╯', where);
+  }
+});

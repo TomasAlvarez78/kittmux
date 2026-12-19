@@ -299,7 +299,35 @@ export class Panel {
     if (rows) this.#drawNote(grid, t, { x: inner.x, y: y + h - 1 - rows, w: inner.w, h: rows }, total, writing);
     const viewRows = rows ? total - rows - 2 : inner.h;
     if (viewRows > 0) this.view?.draw(grid, t, { ...inner, h: viewRows }, this.focused && !writing);
-    grid.text(inner.x, y + h - 1, (writing ? note : this.view)?.hint ?? '', t.dim, inner.w);
+    const fancy = this.settings.get('style') === 'fancy';
+    const hintEnd = grid.text(inner.x + (fancy ? 2 : 0), y + h - 1, (writing ? note : this.view)?.hint ?? '', t.dim, inner.w - (fancy ? 3 : 0));
+    if (fancy) this.#drawBoxes(grid, t, { x, y, w, h }, { hintEnd, noteLine: rows ? y + h - 2 - rows : null });
+  }
+
+  /**
+   * The Fancy style: the panel as a box, with a line under the tabs that is thick under the open one, the to-do as a
+   * second box below, and the hint on the bottom edge. Only the free columns beside the content are used.
+   */
+  #drawBoxes(grid, t, { x, y, w, h }, { hintEnd, noteLine }) {
+    const [left, right, bottom] = [x + 1, x + w - 1, y + h - 1];
+    if (h < 4 || right - left < 4) return;
+    const border = this.focused ? t.accent : t.border;
+    grid.text(left, y + 1, `╭${'─'.repeat(right - left - 1)}╮`, border);
+    let at = x + 2;
+    for (const tab of this.tabs) {
+      const width = textWidth(TABS[tab]);
+      if (at + width > right - 3) break;
+      if (tab === this.tab) grid.text(at, y + 1, '━'.repeat(width), t.strongAccent);
+      at += width + 2;
+    }
+    for (let r = y + 2; r < bottom; r++) {
+      grid.set(left, r, r === noteLine ? '├' : '│', border);
+      grid.set(right, r, r === noteLine ? '┤' : '│', border);
+    }
+    grid.text(left, bottom, '╰', border);
+    grid.set(x + 2, bottom, '─', border);
+    if (hintEnd < right - 1) grid.text(hintEnd + 1, bottom, '─'.repeat(right - hintEnd - 1), border);
+    grid.text(right, bottom, '╯', border);
   }
 
   #drawNote(grid, t, area, total, writing) {

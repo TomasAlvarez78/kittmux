@@ -70,7 +70,10 @@ export class SettingsDialog {
     this.rows.slice(first, first + room).forEach((row, i) => {
       const line = y + i;
       if (row.heading) {
-        grid.text(x, line, row.label, t.strong, w);
+        // In the Fancy style, each section has a colour.
+        const colors = Object.values(t.sections);
+        const color = colors[this.rows.filter((r) => r.heading).indexOf(row) % colors.length];
+        grid.text(x, line, row.label, this.settings.get('style') === 'fancy' ? `1;${color}` : t.strong, w);
         return;
       }
       const index = first + i;

@@ -236,7 +236,8 @@ export class Renderer {
     for (const status of ['waiting', 'done', 'working']) {
       const n = this.workspaces.list.reduce((sum, w) => sum + w.count(status), 0);
       const part = `[${n} ${status}]`;
-      if (!n || used + part.length > room) continue;
+      if (!n) continue;
+      if (used + part.length > room) break; // Never a less urgent one in place of one that didn't fit.
       parts.push([part, status]);
       used += part.length + 1;
     }
