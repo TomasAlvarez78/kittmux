@@ -1,3 +1,5 @@
+import { frame } from '../frame.js';
+
 /**
  * Draws a centred box and returns where its content starts. Clicks outside it close the dialog.
  * Clickable parts are { type: 'dialog', value }, and the value goes to the dialog's click().
@@ -10,12 +12,6 @@ export function box(grid, t, title, width, height) {
   grid.fill(x, y, w, h, t.text);
   grid.area(0, 0, grid.cols, grid.rows, { type: 'outside' });
   grid.area(x, y, w, h, { type: 'dialog' });
-  grid.text(x, y, `╭${'─'.repeat(w - 2)}╮`, t.accent);
-  grid.text(x, y + h - 1, `╰${'─'.repeat(w - 2)}╯`, t.accent);
-  for (let r = y + 1; r < y + h - 1; r++) {
-    grid.set(x, r, '│', t.accent);
-    grid.set(x + w - 1, r, '│', t.accent);
-  }
-  grid.text(x + 2, y, ` ${title} `, t.strong, w - 4);
+  frame(grid, { x, y, w, h }, t.accent, title, t.strong);
   return { x: x + 2, y: y + 1, w: w - 4, h: h - 2 };
 }

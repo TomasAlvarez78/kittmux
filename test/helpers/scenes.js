@@ -17,7 +17,9 @@ const MINUTE = 60_000;
 function setup({ cols, rows, settings: chosen = {}, panel: tab = null, inNote = false }) {
   // Always the same content, so two test runs at once don't disturb each other.
   fs.mkdirSync(PROJECT, { recursive: true });
-  fs.writeFileSync(path.join(PROJECT, 'TODO.md'), '# To-do\n\n- [ ] colours\n- [x] boxes\n');
+  const todo = path.join(PROJECT, 'TODO.md');
+  const text = '# To-do\n\n- [ ] colours\n- [x] boxes\n';
+  if (!fs.existsSync(todo) || fs.readFileSync(todo, 'utf8') !== text) fs.writeFileSync(todo, text);
   const settings = new Settings({ dir: '/nowhere', write() {} });
   for (const [key, value] of Object.entries(chosen)) settings.set(key, value);
   const now = Date.now();

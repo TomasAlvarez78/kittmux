@@ -25,6 +25,18 @@ const PALETTES = {
 const terminal = { text: '', dim: '2', error: '31' };
 const TERMINAL_ACCENTS = { theme: 34, blue: 34, purple: 35, green: 32, orange: 33, pink: 95, teal: 36 };
 
+/**
+ * The colours of the Fancy style: one for each part of the sidebar, and one for each AI tool. `color(name)` gives an
+ * accent of the theme. Purple and pink are the same in some themes, so only purple is used.
+ */
+const fancy = (color, waiting, done, dim) => ({
+  sections: { workspaces: color('blue'), sessions: color('purple'), history: color('teal'), waiting, done, keys: color('orange') },
+  tools: { claude: color('orange'), copilot: color('blue'), agy: color('green'), codex: color('purple'), shell: dim },
+});
+
+/** The last row while it shows a mode: every style is the same one. */
+const barOf = (area, style) => Object.fromEntries(Object.entries(area).filter(([, v]) => typeof v === 'string').map(([k]) => [k, style]));
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(';');
 
 /** A colour `part` of the way from one to another. */
@@ -45,8 +57,9 @@ export function createTheme(name, accent = 'theme') {
       text: '', strong: '1', dim: '2', border: '2', accent: `${a}`, strongAccent: `1;${a}`,
       working: '33', waiting: '1;31', done: '1;32', error: '31', note: '33',
       shades: [22, 28, 34, 40].map((n) => `38;5;${n}`), // From a quiet day to a busy one.
+      ...fancy((name) => `${TERMINAL_ACCENTS[name] ?? name}`, '1;31', '1;32', '2'),
     };
-    const bar = Object.fromEntries(Object.keys(area).map((k) => [k, '7']));
+    const bar = barOf(area, '7');
     return { main: area, sidebar: area, dialog: area, bar, terminal };
   }
   const build = (bg) => {
@@ -56,10 +69,11 @@ export function createTheme(name, accent = 'theme') {
       text: fg(p.text), strong: fg(p.text, '1;'), dim: fg(p.dim), border: fg(p.border), accent: fg(a), strongAccent: fg(a, '1;'),
       working: fg(p.working), waiting: fg(p.waiting, '1;'), done: fg(p.done, '1;'), error: fg(p.waiting), note: fg(p.working),
       shades: [0.35, 0.55, 0.77, 1].map((part) => fg(mix(bg, p.done, part))),
+      ...fancy((name) => fg(p.accents[name]), fg(p.waiting, '1;'), fg(p.done, '1;'), fg(p.dim)),
     };
   };
   const main = build(p.main);
   const panel = build(p.panel);
   const bar = `38;2;${rgb(p.main)};48;2;${rgb(p.accents[accent] ?? p.accent)}`;
-  return { main, sidebar: panel, dialog: panel, bar: Object.fromEntries(Object.keys(main).map((k) => [k, bar])), terminal };
+  return { main, sidebar: panel, dialog: panel, bar: barOf(main, bar), terminal };
 }

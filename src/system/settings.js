@@ -36,6 +36,7 @@ export const SETTINGS = {
     section: 'Colours', label: 'Accent',
     ...choice(['theme', 'From the theme'], ['blue', 'Blue'], ['purple', 'Purple'], ['green', 'Green'], ['orange', 'Orange'], ['pink', 'Pink'], ['teal', 'Teal']),
   },
+  style: { section: 'Colours', label: 'Style', ...choice(['plain', 'Plain'], ['fancy', 'Fancy: boxes and colours']) },
   kittyMode: { section: 'Colours', label: 'Kitty mode', ...bool(false) },
   prefix: {
     section: 'Keys', label: 'Command key',

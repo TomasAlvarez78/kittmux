@@ -1,4 +1,5 @@
 import { drawCat, meow } from '../cats.js';
+import { frame } from '../frame.js';
 import { box } from './box.js';
 
 const KEYS = [
@@ -41,13 +42,7 @@ export function drawKeyMenu(grid, t, prefix) {
   const y = grid.rows - rows - 3;
   grid.fill(x, y, w, rows + 2, t.text);
   grid.area(x, y, w, rows + 2, { type: 'key', raw: null });
-  grid.text(x, y, `╭${'─'.repeat(w - 2)}╮`, t.accent);
-  grid.text(x, y + rows + 1, `╰${'─'.repeat(w - 2)}╯`, t.accent);
-  grid.text(x + 2, y, ` ${prefix}, then `, t.strong, w - 4);
-  for (let r = 0; r < rows; r++) {
-    grid.set(x, y + 1 + r, '│', t.accent);
-    grid.set(x + w - 1, y + 1 + r, '│', t.accent);
-  }
+  frame(grid, { x, y, w, h: rows + 2 }, t.accent, `${prefix}, then`, t.strong);
   MENU.slice(0, rows * columns).forEach(([key, what, raw = key], i) => {
     const at = x + 2 + (i % columns) * 27;
     const row = y + 1 + Math.floor(i / columns);
