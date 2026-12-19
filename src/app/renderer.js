@@ -1,7 +1,7 @@
 import { drawCat, meow } from '../ui/cats.js';
 import { drawKeyMenu } from '../ui/dialogs/index.js';
 import { Grid, diff, fit } from '../ui/render.js';
-import { STATUS, drawSidebar, waitingSessions } from '../ui/sidebar.js';
+import { STATUS, drawSidebar, waitingSessions } from '../ui/sidebar/index.js';
 import { createTheme } from '../ui/theme.js';
 
 const FRAME = 16;

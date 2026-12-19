@@ -6,7 +6,7 @@ import { drawCat, meow, setKittyMode } from '../../src/ui/cats.js';
 import { Help } from '../../src/ui/dialogs/index.js';
 import { Note } from '../../src/ui/note/index.js';
 import { Grid, textWidth } from '../../src/ui/render.js';
-import { drawSidebar } from '../../src/ui/sidebar.js';
+import { drawSidebar } from '../../src/ui/sidebar/index.js';
 import { createTheme } from '../../src/ui/theme.js';
 import { Workspace } from '../../src/app/workspace.js';
 import { tempDir } from '../helpers/temp.js';

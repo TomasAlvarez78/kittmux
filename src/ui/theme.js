@@ -57,7 +57,7 @@ export function createTheme(name, accent = 'theme') {
       text: '', strong: '1', dim: '2', border: '2', accent: `${a}`, strongAccent: `1;${a}`,
       working: '33', waiting: '1;31', done: '1;32', error: '31', note: '33',
       shades: [22, 28, 34, 40].map((n) => `38;5;${n}`), // From a quiet day to a busy one.
-      ...fancy((name) => `${TERMINAL_ACCENTS[name] ?? name}`, '1;31', '1;32', '2'),
+      ...fancy((name) => `${TERMINAL_ACCENTS[name]}`, '1;31', '1;32', '2'),
     };
     const bar = barOf(area, '7');
     return { main: area, sidebar: area, dialog: area, bar, terminal };

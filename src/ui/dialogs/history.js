@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { keyName } from '../../terminal/input.js';
 import { fit, textWidth } from '../render.js';
-import { ago } from '../sidebar.js';
+import { ago } from '../sidebar/index.js';
 import { box } from './box.js';
 import { PlaceStep } from './place.js';
 import { TextField } from './text-field.js';

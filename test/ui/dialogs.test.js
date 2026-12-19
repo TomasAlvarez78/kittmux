@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { SettingsDialog, drawKeyMenu } from '../../src/ui/dialogs/index.js';
 import { Grid } from '../../src/ui/render.js';
 import { Settings } from '../../src/system/settings.js';
-import { ago, drawSidebar, waitingSessions } from '../../src/ui/sidebar.js';
+import { ago, drawSidebar, waitingSessions } from '../../src/ui/sidebar/index.js';
 import { createTheme } from '../../src/ui/theme.js';
 
 import { Workspace } from '../../src/app/workspace.js';

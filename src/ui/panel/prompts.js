@@ -1,6 +1,6 @@
 import { tidy } from '../../system/text.js';
 import { fit } from '../render.js';
-import { ago } from '../sidebar.js';
+import { ago } from '../sidebar/index.js';
 import { Viewer, drawProgress } from '../viewer.js';
 
 /** What the user asked in a session's conversation, and one of those with its answer. */
