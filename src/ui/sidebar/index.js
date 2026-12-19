@@ -1,4 +1,5 @@
 import { drawCat } from '../cats.js';
+import { drawFancySidebar } from './fancy.js';
 import { drawLists } from './lists.js';
 import { REMINDER_ROWS, drawReminder } from './reminder.js';
 import { drawWaiting } from './waiting.js';
@@ -8,15 +9,15 @@ export { STATUS, ago, waitingSessions } from './status.js';
 /**
  * Draws the workspaces, and the sessions of the active one, in the left `width` columns.
  * Below them, if there's room, go the sessions in `waiting` and the keys. `reminder` is the
- * command key's name, or null to leave the keys out.
+ * command key's name, or null to leave the keys out. `fancy` draws each part in a box, if they fit.
  */
 export function drawSidebar(grid, {
-  workspaces, active, width, height, theme: t, waiting = [], reminder = null, now = Date.now(),
+  workspaces, active, width, height, theme: t, waiting = [], reminder = null, now = Date.now(), fancy = false,
 }) {
   const inner = width - 1;
   grid.fill(0, 0, inner, height, t.text);
   for (let y = 0; y < height; y++) grid.set(inner, y, '│', t.border);
-  const line = (y, x, text, style, max = inner - x) => (y < height ? grid.text(x, y, text, style, max) : x);
+  if (fancy && drawFancySidebar(grid, t, { workspaces, active, inner, height, waiting, reminder, now })) return;
 
   // The bottom blocks only use what the lists above leave free, with a gap between them.
   let free = height - (6 + workspaces.length + active.order.length * 2) - 1;
@@ -43,5 +44,5 @@ export function drawSidebar(grid, {
     drawCat(grid, t.accent, { x: 1, y: bottom - 3, w: inner - 3, h: 3 }, pose);
   }
 
-  drawLists(grid, t, { workspaces, active, height, inner, line });
+  drawLists(grid, t, { workspaces, active, height, inner });
 }

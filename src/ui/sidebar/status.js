@@ -1,4 +1,5 @@
-/** What each status looks like, and the sessions that wait. */
+// What each status looks like, and the sessions that wait.
+
 /** Status icon, label and the name of its style in the theme. */
 export const STATUS = {
   working: { icon: '●', label: 'working', style: 'working' },

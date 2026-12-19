@@ -60,6 +60,67 @@ test('the sidebar keeps the active workspace and session in view at any size', (
   }
 });
 
+test('the Fancy sidebar keeps every box whole, and the active session in view, at any size', () => {
+  const now = 1_000_000 * 60_000;
+  const make = (id, sessions) => {
+    const ws = new Workspace({ id, name: `Work ${id}`, cwd: '/' });
+    sessions.forEach(([agent, status], i) => {
+      const pane = ws.add({ agent, cwd: `/folder${i + 1}` }, i ? { id: i, dir: 'col' } : null);
+      Object.assign(pane, { status, statusSince: now - (i + 1) * 60_000 });
+    });
+    ws.focused = ws.order.at(-1) ?? null;
+    return ws;
+  };
+  const kinds = [['claude', 'waiting'], ['agy', 'done'], ['codex', 'idle'], [null, 'shell']];
+  const theme = createTheme('catppuccin-mocha').sidebar;
+  let boxed = 0;
+  for (const [count, n] of [[1, 1], [3, 4], [6, 9]]) {
+    const workspaces = Array.from({ length: count }, (_, i) => make(i + 1, Array.from({ length: n }, (__, j) => kinds[j % 4])));
+    const active = workspaces.at(-1);
+    for (let width = 20; width <= 40; width += 4) {
+      for (let height = 8; height < 60; height++) {
+        const grid = new Grid(width, height);
+        drawSidebar(grid, {
+          workspaces, active, width, height, theme, fancy: true, now, waiting: waitingSessions(workspaces), reminder: 'Ctrl+B',
+        });
+        const rows = Array.from({ length: height }, (_, y) => grid.chars.slice(y * width, (y + 1) * width).join(''));
+        const text = rows.join('\n');
+        const where = `${count}×${n}, ${width}×${height}:\n${text}`;
+        assert.match(text, new RegExp(`▎Work ${count}`), where);
+        assert.match(text, new RegExp(`▎${n} +. `), where);
+        // Each box that opens closes before the next one, in the same columns.
+        let open = null;
+        rows.forEach((row, y) => {
+          if (row.startsWith('╭')) {
+            assert.equal(open, null, `${where}\nrow ${y} opens a box inside another`);
+            open = row.indexOf('╮');
+          } else if (row.startsWith('╰')) {
+            assert.equal(row.indexOf('╯'), open, `${where}\nrow ${y}`);
+            open = null;
+          } else if (open !== null) assert.equal(row[open], '│', `${where}\nrow ${y}`);
+        });
+        assert.equal(open, null, `${where}\na box isn't closed`);
+        if (text.includes('╭─ WORKSPACES')) boxed++;
+        // Every click lands inside the sidebar.
+        for (const a of grid.areas) assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= width && a.y < height, where);
+      }
+    }
+  }
+  assert.ok(boxed > 300, `only ${boxed} sizes had boxes`);
+});
+
+test('the Fancy sidebar puts sessions that wait apart from those that are done', () => {
+  const ws = new Workspace({ id: 1, name: 'Main', cwd: '/' });
+  for (const [i, status] of ['waiting', 'done', 'idle'].entries()) Object.assign(ws.add({ agent: 'claude', cwd: '/a' }, i ? { id: i, dir: 'col' } : null), { status, statusSince: 0 });
+  ws.focused = 1;
+  const grid = new Grid(25, 50);
+  drawSidebar(grid, { workspaces: [ws], active: ws, width: 25, height: 50, theme: createTheme('nord').sidebar, fancy: true, waiting: waitingSessions([ws]), now: 0 });
+  const text = Array.from({ length: 50 }, (_, y) => grid.chars.slice(y * 25, (y + 1) * 25).join('')).join('\n');
+  assert.match(text, /WAITING 1 [^]*▲ Claude Code[^]*DONE 2 [^]*✓ Claude Code[^]*○ Claude Code/, text);
+  const lines = text.split('\n');
+  assert.equal(grid.hit(2, lines.findIndex((l, y) => y > lines.findIndex((m) => m.includes('WAITING')) && l.includes('▲ Claude'))).type, 'waiting');
+});
+
 const minute = 60_000;
 const now = 1_000_000 * minute;
 const session = (ws, agent, status, minutes) => {

@@ -134,6 +134,7 @@ export class Renderer {
         theme: this.#theme.sidebar,
         waiting: this.settings.get('waitingList') ? waitingSessions(this.workspaces.list) : [],
         reminder: this.settings.get('keyReminder') ? this.settings.label('prefix') : null,
+        fancy: this.settings.get('style') === 'fancy',
       });
     }
     const area = this.placement.panelArea();
