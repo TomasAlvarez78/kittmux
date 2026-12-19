@@ -12,8 +12,7 @@ test('alerts make a sound, also from a hidden workspace', unix, async () => {
   await s.sees(/● working/);
   await s.keys('\x02', 'N', 'Other', '\r', '\r', SHELL, '\r');
   await s.sees(/Main +1 waiting/);
-  await sleep(300);
-  assert.deepEqual(s.heard(), [1, mac ? 'Ping' : null]);
+  await s.hears([1, mac ? 'Ping' : null]);
   await s.keys('\x02', 'o');
   await s.sees(/▎Main/);
   // Finishing is silent until it's switched on, which plays the sound once.
@@ -23,8 +22,7 @@ test('alerts make a sound, also from a hidden workspace', unix, async () => {
   assert.equal(s.heard()[0], 1);
   await s.keys('\x02', 's');
   await s.click('Sound when a session finishes');
-  await sleep(300);
-  assert.deepEqual(s.heard(), [2, mac ? 'Glass' : null]);
+  await s.hears([2, mac ? 'Glass' : null]);
   await s.click('Sound when a session needs you');
   await sleep(300);
   assert.equal(s.heard()[0], 2);

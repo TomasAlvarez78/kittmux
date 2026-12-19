@@ -68,9 +68,16 @@ echo run >> "${dir}/agy-runs"
       return [played.length, path.basename(played.at(-1) ?? '', '.aiff') || null];
     };
     s.saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'state.json'), 'utf8'));
-    s.sees = async (pattern) => {
-      for (const end = Date.now() + 15_000; Date.now() < end; await sleep(30)) if (pattern.test(s.screen())) return;
+    s.sees = async (pattern, patience = 15_000) => {
+      for (const end = Date.now() + patience; Date.now() < end; await sleep(30)) if (pattern.test(s.screen())) return;
       assert.fail(`Never saw ${pattern} in:\n${s.screen()}`);
+    };
+    // Waits for the alerts heard to be these. Sounds are played by another program, which can be slow to start.
+    s.hears = async (expected) => {
+      for (const end = Date.now() + 15_000; Date.now() < end; await sleep(30)) {
+        if (JSON.stringify(s.heard()) === JSON.stringify(expected)) return;
+      }
+      assert.deepEqual(s.heard(), expected);
     };
     s.keys = async (...keys) => {
       for (const k of keys) {
