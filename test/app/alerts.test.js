@@ -67,7 +67,7 @@ test('the waiting list covers every workspace and goes to a session', unix, asyn
   await s.click('Ctrl+B, then');
   await s.sees(/Press Ctrl\+B, then/);
   await s.keys('\x1b');
-  await sleep(100);
+  await s.sees(/^(?![^]*Press Ctrl\+B, then)/); // The help is closed.
   await s.click('⚙ Settings');
   await s.click('Show the key reminder');
   await s.click('Show the waiting list');
