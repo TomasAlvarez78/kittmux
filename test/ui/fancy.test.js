@@ -55,10 +55,14 @@ test('the Fancy side panel is a box, with the to-do in another, and clicks land 
 });
 
 test('the Fancy side panel keeps its box whole at any width', { skip }, async () => {
-  for (let width = 24; width <= 46; width += 2) {
-    const { text } = await drawScene(['fancy', { cols: 140, rows: 30, panel: 'files', settings: { style: 'fancy', panelWidth: width } }]);
+  for (const [tab, width] of [24, 25, 26, 28, 30, 31, 32, 33, 36, 40, 46].flatMap((n) => ['files', 'plan', 'prompts', 'usage'].map((name) => [name, n]))) {
+    const { text } = await drawScene(['fancy', { cols: 140, rows: 30, panel: tab, settings: { style: 'fancy', panelWidth: width } }]);
     const panel = text.slice(0, -1).map((row) => row.slice(140 - width));
-    const where = `${width}:\n${panel.join('\n')}`;
+    const where = `${tab} ${width}:\n${panel.join('\n')}`;
+    // The open tab is underlined with a thick line, if its name is shown.
+    const name = { files: 'Files', plan: 'Plan', prompts: 'Prompts', usage: 'Usage' }[tab];
+    const at = panel[0].indexOf(name);
+    if (at > 0) assert.equal(panel[1].slice(at, at + name.length), '━'.repeat(name.length), where);
     assert.equal(panel[1][1], '╭', where);
     assert.equal(panel[1].at(-1), '╮', where);
     for (const row of panel.slice(2, -1)) assert.ok('│├'.includes(row[1]) && '│┤'.includes(row.at(-1)), where);

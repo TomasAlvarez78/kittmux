@@ -1,13 +1,12 @@
 import { drawCat } from '../cats.js';
 import { frame } from '../frame.js';
+import { bold } from '../theme.js';
 import { drawHistory, drawSessions, drawWorkspaces } from './lists.js';
 import { REMINDER_ROWS, drawReminder } from './reminder.js';
 import { drawWaiting } from './waiting.js';
 
 const MIN_WIDTH = 22; // Columns, with the borders. Narrower, the Plain sidebar is easier to read.
 const PANEL_KEYS = ['f', 'p', 't', 'fptu'];
-
-const bold = (style) => (style.startsWith('1;') ? style : `1;${style}`);
 
 /**
  * Draws the sidebar of the Fancy style: each part in a box of its own colour. Returns false, having drawn nothing, if

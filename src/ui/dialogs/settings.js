@@ -3,6 +3,7 @@ import { locateTool } from '../../system/tools.js';
 import { version } from '../../system/version.js';
 import { keyName } from '../../terminal/input.js';
 import { fit, textWidth } from '../render.js';
+import { bold } from '../theme.js';
 import { box } from './box.js';
 import { showFile } from './tool-path.js';
 
@@ -73,7 +74,7 @@ export class SettingsDialog {
         // In the Fancy style, each section has a colour.
         const colors = Object.values(t.sections);
         const color = colors[this.rows.filter((r) => r.heading).indexOf(row) % colors.length];
-        grid.text(x, line, row.label, this.settings.get('style') === 'fancy' ? `1;${color}` : t.strong, w);
+        grid.text(x, line, row.label, this.settings.get('style') === 'fancy' ? bold(color) : t.strong, w);
         return;
       }
       const index = first + i;

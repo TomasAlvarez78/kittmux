@@ -274,10 +274,12 @@ export class Panel {
     if (w < 8) return; // Too narrow for anything.
     let at = x + 2;
     const end = x + w - 1;
+    let open = null; // Where the open tab's name is, if it's shown.
     for (const tab of this.tabs) {
       const name = TABS[tab];
       const on = tab === this.tab;
       if (at + textWidth(name) > end - 2) break;
+      if (on) open = { at, width: textWidth(name) };
       grid.text(at, y, name, on ? `${t.strongAccent};4` : t.dim);
       grid.area(at - 1, y, textWidth(name) + 2, 1, { type: 'panel', tab });
       at += textWidth(name) + 2;
@@ -301,25 +303,19 @@ export class Panel {
     if (viewRows > 0) this.view?.draw(grid, t, { ...inner, h: viewRows }, this.focused && !writing);
     const fancy = this.settings.get('style') === 'fancy';
     const hintEnd = grid.text(inner.x + (fancy ? 2 : 0), y + h - 1, (writing ? note : this.view)?.hint ?? '', t.dim, inner.w - (fancy ? 3 : 0));
-    if (fancy) this.#drawBoxes(grid, t, { x, y, w, h }, { hintEnd, noteLine: rows ? y + h - 2 - rows : null });
+    if (fancy) this.#drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine: rows ? y + h - 2 - rows : null });
   }
 
   /**
    * The Fancy style: the panel as a box, with a line under the tabs that is thick under the open one, the to-do as a
    * second box below, and the hint on the bottom edge. Only the free columns beside the content are used.
    */
-  #drawBoxes(grid, t, { x, y, w, h }, { hintEnd, noteLine }) {
+  #drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine }) {
     const [left, right, bottom] = [x + 1, x + w - 1, y + h - 1];
     if (h < 4 || right - left < 4) return;
     const border = this.focused ? t.accent : t.border;
     grid.text(left, y + 1, `╭${'─'.repeat(right - left - 1)}╮`, border);
-    let at = x + 2;
-    for (const tab of this.tabs) {
-      const width = textWidth(TABS[tab]);
-      if (at + width > right - 3) break;
-      if (tab === this.tab) grid.text(at, y + 1, '━'.repeat(width), t.strongAccent);
-      at += width + 2;
-    }
+    if (open) grid.text(open.at, y + 1, '━'.repeat(open.width), t.strongAccent);
     for (let r = y + 2; r < bottom; r++) {
       grid.set(left, r, r === noteLine ? '├' : '│', border);
       grid.set(right, r, r === noteLine ? '┤' : '│', border);

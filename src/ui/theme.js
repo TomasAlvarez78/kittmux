@@ -37,6 +37,9 @@ const fancy = (color, waiting, done, dim) => ({
 /** The last row while it shows a mode: every style is the same one. */
 const barOf = (area, style) => Object.fromEntries(Object.entries(area).filter(([, v]) => typeof v === 'string').map(([k]) => [k, style]));
 
+/** A style in bold. */
+export const bold = (style) => (style.startsWith('1;') ? style : `1;${style}`);
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(';');
 
 /** A colour `part` of the way from one to another. */
