@@ -77,7 +77,7 @@ test('the Fancy sidebar keeps every box whole, and the active session in view, a
   for (const [count, n] of [[1, 1], [3, 4], [6, 9]]) {
     const workspaces = Array.from({ length: count }, (_, i) => make(i + 1, Array.from({ length: n }, (__, j) => kinds[j % 4])));
     const active = workspaces.at(-1);
-    for (let width = 20; width <= 40; width += 4) {
+    for (const width of [20, 22, 23, 25, 28, 32, 40]) {
       for (let height = 8; height < 60; height++) {
         const grid = new Grid(width, height);
         drawSidebar(grid, {
@@ -102,7 +102,7 @@ test('the Fancy sidebar keeps every box whole, and the active session in view, a
         assert.equal(open, null, `${where}\na box isn't closed`);
         if (text.includes('╭─ WORKSPACES')) boxed++;
         // Every click lands inside the sidebar.
-        for (const a of grid.areas) assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= width && a.y < height, where);
+        for (const a of grid.areas) assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= width && a.y + a.h <= height, where);
       }
     }
   }

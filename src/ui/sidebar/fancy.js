@@ -7,7 +7,7 @@ import { drawWaiting } from './waiting.js';
 const MIN_WIDTH = 22; // Columns, with the borders. Narrower, the Plain sidebar is easier to read.
 const PANEL_KEYS = ['f', 'p', 't', 'fptu'];
 
-const bold = (style) => `1;${style}`;
+const bold = (style) => (style.startsWith('1;') ? style : `1;${style}`);
 
 /**
  * Draws the sidebar of the Fancy style: each part in a box of its own colour. Returns false, having drawn nothing, if
@@ -56,7 +56,8 @@ export function drawFancySidebar(grid, t, { workspaces, active, inner, height, w
     }
   } else if (waiting.length && free >= Math.min(3, waiting.length + 1)) {
     // No room for boxes: the list as in the Plain style.
-    const rows = Math.min(free, waiting.length * 2 + 1);
+    const full = waiting.length * 2 + 1;
+    const rows = free >= full ? full : Math.min(free, waiting.length + 1);
     bottom -= rows;
     free -= rows;
     drawWaiting(grid, t, { y: bottom, rows, width: inner, list: waiting, now });

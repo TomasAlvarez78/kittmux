@@ -16,6 +16,7 @@ const WORDS = {
   '+ New session': '+ Mew session',
   '+ New workspace': '+ Mew workspace',
   '↺ History': '↺ Hisstory',
+  '↺ Earlier sessions': '↺ Earlier naps',
   'needs you': 'needs you, meow',
   'has finished': 'has finished, purr',
   'No sessions. Press c to start one, or q to quit.': 'No sessions yet, meow. Press c to start one, or q to quit.',
