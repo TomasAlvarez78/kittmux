@@ -64,6 +64,7 @@ too. Ctrl+B itself can be changed in the settings.
 | `s` | Settings |
 | `f` / `p` / `u` | Files, Plan or Usage in the side panel; the same key closes it |
 | `m` | My prompts in this session, with their answers |
+| `a` | The subagents this Claude session started |
 | `t` | Show or hide the to-do under them |
 | `b` | Show or hide the sidebar |
 | `x` | Close the current pane |
@@ -148,6 +149,9 @@ hides it.
 - **Prompts:** what you asked in this session's conversation, the newest first. Open one to read it with its answer; left
   and right go to older and newer ones. The session itself doesn't move. Works with Claude Code and Copilot. For
   Antigravity it shows only your prompts, with the same limit as the plan when two share a folder.
+- **Agents:** the subagents the session started, those running first, then the newest. For each: its type, what it was
+  asked to do, whether it's running or done, and when it last did something. One that hasn't finished and has done
+  nothing for 10 minutes shows as stopped. Only to look at: kittmux never tells them anything. Works with Claude Code.
 - **Usage:** how much of each tool's limits is used (not what's left). Copilot only records credits used on this computer, not your
   remaining allowance. Codex isn't supported yet. Read when you open it, when you press `r`, and every 5 minutes
   while it's open.
@@ -296,7 +300,9 @@ Closing kittmux stops everything in it. The next start reopens the same workspac
   tools keep their own files. For daily activity it goes through their conversation logs and keeps only
   dates and amounts. The history, session names and Prompts tab read titles,
   prompts and answers from the same logs, only to show them. To know which
-  conversation Claude is in, kittmux reads the small file Claude keeps for each running session. It never reads login
+  conversation Claude is in, kittmux reads the small file Claude keeps for each running session. For the Agents tab, it
+  reads the small note Claude keeps on each subagent, and when its conversation last changed, never the conversation
+  itself. It never reads login
   details.
 - On Windows, `node-pty` uses named pipes internally to exchange data with each terminal it opens. They
   aren't meant for other programs.
