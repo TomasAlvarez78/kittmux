@@ -13,7 +13,7 @@ The panel SHALL show what belongs to the focused session, and SHALL stay inside 
 - **WHEN** the user goes to another session
 - **THEN** the panel shows that session's folder, plan, prompts or subagents
 
-Tested by: `test/ui/panel.test.js` "every tab stays inside its area at any size", "a click on something that has just gone does nothing"
+Tested by: `test/ui/panel.test.js` "every tab stays inside its area at any size", "a click on something that has just gone does nothing"; `test/app/side-panel.test.js` "the files panel shows folders and files beside the session", "the plan panel follows the session and its changes"
 
 ### Requirement: Files
 The Files tab SHALL show the session's folder read-only, format Markdown, hide hidden files until `.` is pressed, and not show files over 1 MB or that aren't text.
@@ -22,7 +22,7 @@ The Files tab SHALL show the session's folder read-only, format Markdown, hide h
 - **WHEN** a file holds terminal control codes
 - **THEN** they are never sent to the terminal
 
-Tested by: `test/app/side-panel.test.js` "the files panel shows folders and files beside the session"; `test/ui/markdown.test.js` "inline formatting", "blocks", "tables fit, or become lists when there is no room", "nothing is ever wider than the space", "control codes in a file never reach the terminal"
+Tested by: `test/app/side-panel.test.js` "the files panel shows folders and files beside the session"; `test/ui/markdown.test.js` "inline formatting", "blocks", "tables fit, or become lists when there is no room", "nothing is ever wider than the space", "control codes in a file never reach the terminal"; No test yet for the 1 MB and not-text limits
 
 ### Requirement: Plan
 The Plan tab SHALL show the plan written by the session's tool (Claude Code, Copilot or Antigravity), updated as it changes, with a choice when there are several.
@@ -34,7 +34,7 @@ The Plan tab SHALL show the plan written by the session's tool (Claude Code, Cop
 Tested by: `test/app/side-panel.test.js` "the plan panel follows the session and its changes"; `test/agents/plans.test.js` "Claude plans with older names are found through the transcript", "an empty Copilot plan is no plan", "Antigravity plans come from the conversation used last in the folder"
 
 ### Requirement: Prompts
-The Prompts tab SHALL list what the user asked in the session's conversation, newest first, and open one with its answer, without moving the session.
+The Prompts tab SHALL list what the user asked in the session's conversation, newest first, and open one with its answer, without moving the session. For Antigravity it SHALL show only the prompts, and Codex SHALL have none.
 
 #### Scenario: Open a prompt
 - **WHEN** the user opens a prompt

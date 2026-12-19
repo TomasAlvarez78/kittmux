@@ -31,10 +31,10 @@ The waiting list and the key reminder SHALL never push out workspaces or session
 - **WHEN** there isn't room for everything
 - **THEN** the waiting list and reminder shrink or go first
 
-Tested by: `test/ui/dialogs.test.js` "the bottom blocks never push out workspaces or sessions"
+Tested by: `test/ui/dialogs.test.js` "the bottom blocks never push out workspaces or sessions"; `test/app/alerts.test.js` "the waiting list covers every workspace and goes to a session"
 
 ### Requirement: Fancy sidebar
-In the Fancy style, each part SHALL be in a box of its own colour, with waiting sessions in a box apart from done ones; every box SHALL stay whole, and where they don't fit the Plain sidebar SHALL be drawn.
+In the Fancy style, each part SHALL be in a box of its own colour, with waiting sessions in a box apart from done and idle ones; every box SHALL stay whole, and where they don't fit the Plain sidebar SHALL be drawn.
 
 #### Scenario: Narrow sidebar
 - **WHEN** the sidebar is narrower than the boxes need

@@ -40,4 +40,4 @@ Ctrl+B then `o` SHALL go to the next session that's waiting, or else to one that
 - **WHEN** a session in another workspace waits and the user presses Ctrl+B then `o`
 - **THEN** that workspace and session are shown
 
-Tested by: `test/app/alerts.test.js` "the waiting list covers every workspace and goes to a session", "jumping to a waiting session keeps the done mark of the others"
+Tested by: `test/app/alerts.test.js` "jumping to a waiting session keeps the done mark of the others"

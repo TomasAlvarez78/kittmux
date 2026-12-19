@@ -49,7 +49,7 @@ The Fancy style SHALL add boxes and colours that stand out from the background (
 - **WHEN** the last row has no room for the counts
 - **THEN** the counts that need the user are kept first, and the zoom mark and Settings stay
 
-Tested by: `test/ui/fancy.test.js` "in the Fancy style, the focused pane has a thicker line, and the last row counts the sessions", "the counts make way for messages, the zoom mark and narrow windows", "the Fancy style doesn't move what a click finds in the panes or the last row", "the Fancy side panel keeps its box whole at any width"; `test/system/settings.test.js` "the Fancy colours stand out from the background, in every area of every theme"
+Tested by: `test/ui/fancy.test.js` "in the Fancy style, the focused pane has a thicker line, and the last row counts the sessions", "the counts make way for messages, the zoom mark and narrow windows", "the Fancy style doesn't move what a click finds in the panes or the last row", "the Fancy side panel is a box, with the to-do in another, and clicks land where they did", "the Fancy side panel keeps its box whole at any width"; `test/system/settings.test.js` "the Fancy colours stand out from the background, in every area of every theme"
 
 ### Requirement: Kitty mode
 Kitty mode SHALL be off by default, and its cats SHALL only sit where there is room, never on text, in sessions or in what is copied.
