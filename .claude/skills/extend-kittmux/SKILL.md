@@ -5,8 +5,8 @@ description: Steps to add an AI tool, a side panel tab, a dialog, a setting or a
 
 # Extending kittmux
 
-Read `AGENTS.md` first: it has the folders and what kittmux must never do. Then follow the part for what you're adding,
-and finish with **Before you're done**.
+Read `AGENTS.md` first: it has the folders, what kittmux must never do, and how a change goes through OpenSpec. Then
+follow the part for what you're adding, and finish with **Before you're done**.
 
 ## An AI tool
 
@@ -79,6 +79,7 @@ Never take a key that doesn't follow Ctrl+B: those belong to the program in the 
 ## Before you're done
 
 - `npm test` passes, also `test/architecture.test.js`.
+- The change's spec in `openspec/changes/<name>/specs/` says what is new, and names the new tests under "Tested by".
 - If it starts a program, reads a new place or saves something new, the README's "Security" says so.
 - Nothing in it is slow: the screen is drawn many times per second, so drawing never reads files.
 - For something big, offer the user a review by the `architecture-reviewer` agent.

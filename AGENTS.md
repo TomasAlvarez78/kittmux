@@ -55,6 +55,22 @@ Each part in `src/app/` owns its data. The others use its public methods, never 
 
 `view` is the only data they share: the mode, and the dialog that's open.
 
+## Changes
+
+What kittmux does is written in `openspec/specs/`, one spec per part, and each requirement names the tests that prove
+it. Every change to what kittmux does goes through [OpenSpec](https://github.com/Fission-AI/OpenSpec), with the skills
+in `.claude/skills/openspec*`:
+
+1. `openspec-propose` writes the change in `openspec/changes/<name>/`: why, the spec changes, the design and the tasks.
+2. The proposal is reviewed, and the user approves it before any code is written.
+3. `openspec-apply-change` works through the tasks on a branch in a git worktree: each task is one commit with its
+   test, and is reviewed before the next one.
+4. When the user approves merging, `openspec-archive-change` moves the spec changes into `openspec/specs/`.
+
+A fix that brings back what a spec already says needs no change, only a test. `openspec/config.yaml` has the rules for
+writing specs and tasks. Run `openspec` with `OPENSPEC_TELEMETRY=0`, and never `openspec feedback`. If
+`.claude/skills/openspec*` are plain files after cloning on Windows, `openspec update` turns them into copies.
+
 ## Adding something
 
 Follow `.claude/skills/extend-kittmux/SKILL.md` to add an AI tool, a panel tab, a dialog, a setting or a key. It lists
