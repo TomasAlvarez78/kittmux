@@ -167,8 +167,9 @@ export class Renderer {
     const right = rect.x + rect.w;
     // In the Fancy style, each tool has its colour, and the focused pane a thicker line.
     const tool = this.#fancy && t.tools[pane.agent?.id ?? 'shell'];
+    // A shell's colour is a quiet one, so a focused shell takes the accent.
     const [rule, ruleStyle, nameStyle] = !tool ? ['─', on ? t.accent : t.border, on ? t.strongAccent : t.text]
-      : on ? ['━', tool, `1;${tool}`] : ['─', t.border, tool];
+      : !on ? ['─', t.border, tool] : pane.agent ? ['━', tool, `1;${tool}`] : ['━', t.accent, t.strongAccent];
     for (let x = rect.x; x < right; x++) grid.set(x, rect.y, rule, ruleStyle);
     let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, nameStyle, rect.w);
     const room = right - x - label.length - 5; // The status is worth more than the topic.
@@ -214,27 +215,32 @@ export class Renderer {
     const text = this.#note && !on ? this.#note : update ? `New version: click to restart, or ${this.settings.label('prefix')} U` : hints[mode];
     const end = grid.text(1, y, text, this.#note || update ? t.note : t.dim, grid.cols - 2);
     if (on) return;
+    const fancy = this.#fancy;
+    // In the Fancy style, the keys of the hint in colour. What's drawn later on the right covers them in a narrow window.
+    if (fancy && !this.#note && !update) {
+      const prefix = this.settings.label('prefix');
+      grid.text(1, y, prefix, t.accent, grid.cols - 2);
+      if (text.startsWith(`${prefix} then ? `)) grid.text(1 + prefix.length + 6, y, '?', t.accent);
+    }
     const gear = ' ⚙ Settings ';
     const x = grid.cols - gear.length;
     grid.text(x, y, gear, t.text);
     grid.area(0, y, x, 1, { type: update ? 'restart' : 'help' });
     grid.area(x, y, gear.length, 1, { type: 'settings' });
     if (zoomed) grid.text(x - 8, y, ' ZOOMED ', t.strongAccent);
-    if (!this.#fancy) return;
-    // The keys of the hint in colour, and how many sessions wait, are done or work, if there's room.
-    if (!this.#note && !update) {
-      const prefix = this.settings.label('prefix');
-      grid.text(1, y, prefix, t.accent, grid.cols - 2);
-      if (text.startsWith(`${prefix} then ? `)) grid.text(1 + prefix.length + 6, y, '?', t.accent);
-    }
-    let left = x - (zoomed ? 8 : 0) - 1;
-    const counts = ['waiting', 'done', 'working'].map((status) => [status, this.workspaces.list.reduce((n, w) => n + w.count(status), 0)]);
-    for (const [status, n] of counts.filter(([, count]) => count).reverse()) {
+    if (!fancy) return;
+    // How many sessions wait, are done or work, as many as fit, keeping first those that need the user.
+    const room = x - (zoomed ? 8 : 0) - 1 - (end + 2);
+    const parts = [];
+    let used = 0;
+    for (const status of ['waiting', 'done', 'working']) {
+      const n = this.workspaces.list.reduce((sum, w) => sum + w.count(status), 0);
       const part = `[${n} ${status}]`;
-      if (left - part.length <= end + 1) break;
-      left -= part.length;
-      grid.text(left, y, part, t[status]);
-      left -= 1;
+      if (!n || used + part.length > room) continue;
+      parts.push([part, status]);
+      used += part.length + 1;
     }
+    let at = x - (zoomed ? 8 : 0) - used;
+    for (const [part, status] of parts) at = grid.text(at, y, part, t[status]) + 1;
   }
 }

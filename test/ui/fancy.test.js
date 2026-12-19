@@ -15,7 +15,15 @@ test('the counts make way for messages, the zoom mark and narrow windows', { ski
   const zoomed = await fancy(100, 24, {}, ({ workspaces }) => { workspaces.active.zoomed = true; });
   assert.match(zoomed.text.at(-1), /\[1 working\] {2}ZOOMED {2}⚙ Settings $/);
   const said = await fancy(100, 24, {}, ({ renderer }) => renderer.say('A message long enough to need the room for itself and more', 60_000));
-  assert.match(said.text.at(-1), /^ A message long enough .* \[1 working\] {2}⚙ Settings $/);
+  assert.match(said.text.at(-1), /^ A message long enough .* \[1 waiting\] \[1 done\] {2}⚙ Settings $/);
+  for (const cols of [24, 28, 32, 36]) {
+    const { text } = await fancy(cols, 20, {}, ({ workspaces }) => { workspaces.active.zoomed = true; });
+    assert.match(text.at(-1), / ZOOMED {2}⚙ Settings $/, text.at(-1));
+    assert.match((await fancy(cols, 20)).text.at(-1), / ⚙ Settings $/);
+  }
+  // With room for only one, it's the one that needs the user.
+  const one = await fancy(52, 20);
+  assert.match(one.text.at(-1), /keys +\[1 waiting\] {2}⚙ Settings $/, one.text.at(-1));
   for (const cols of [40, 50, 60]) {
     const { text } = await fancy(cols, 20);
     const last = text.at(-1);
