@@ -186,7 +186,7 @@ to set the clipboard (OSC 52), such as kitty, Ghostty or Windows Terminal. macOS
 ## Settings
 
 Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, alerts, where the AI tools are, theme (Terminal, Catppuccin Mocha,
-Tokyo Night, Gruvbox, Nord), accent colour and the command key. Themes colour kittmux's own parts, not the programs
+Tokyo Night, Gruvbox, Nord), accent colour, style (Plain, or Fancy with boxes) and the command key. Themes colour kittmux's own parts, not the programs
 inside it. Settings are kept in `settings.json`, in the folder listed under Security.
 The bottom edge of the window shows the version that's running.
 
@@ -202,6 +202,42 @@ Choose them in Settings, under **Colours**, or edit `settings.json` while kittmu
 |---|---|
 | `theme` | `terminal` (your terminal's own colours), `catppuccin-mocha`, `tokyo-night`, `gruvbox`, `nord` |
 | `accent` | `theme` (the one that goes with it), `blue`, `purple`, `green`, `orange`, `pink`, `teal` |
+| `style` | `plain`, or `fancy` for boxes and colours |
+
+### Fancy style
+
+**Style: Fancy** puts each part of the sidebar in a box of its own colour, and separates the sessions waiting for you
+from those that are done:
+
+```
+╭─ WORKSPACES ─────────╮
+│▎App        1 waiting │
+│ Backend       1 done │
+│ + New workspace      │
+╰──────────────────────╯
+╭─ SESSIONS ───────────╮
+│▎1  ● Fix the parser  │
+│▎     working Claude …│
+│ 2  ▲ Copilot CLI     │
+│      waiting for you │
+│ + New session        │
+╰──────────────────────╯
+╭─ HISTORY ────────────╮
+│ ↺ Earlier sessions   │
+╰──────────────────────╯
+╭─ WAITING 1 ──────────╮
+│ ▲ Copilot CLI     5m │
+│   waiting · App      │
+╰──────────────────────╯
+╭─ DONE 1 ─────────────╮
+│ ✓ Antigravity    12m │
+│   done · Backend     │
+╰──────────────────────╯
+```
+
+Each pane's title takes the colour of its AI tool, with a thicker line on the one you're in. The side panel and the
+to-do get boxes, and the last row counts the sessions waiting, done and working. Nothing moves. Where there isn't room
+for the boxes, that part is drawn as in the Plain style.
 
 Keep any other lines the file has. A value that isn't in the table is ignored. The space around kittmux is your
 terminal's, so give it the same background: for Windows Terminal, see
