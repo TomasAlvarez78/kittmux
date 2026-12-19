@@ -5,6 +5,15 @@ import { claudeProject } from './home.js';
 const MAX_META = 64 * 1024; // A note about a subagent is a few hundred bytes. A bigger one isn't that.
 const QUIET = 10 * 60_000; // An unfinished subagent that wrote nothing for this long has stopped without saying so.
 
+/** When a file last changed, or 0 if it can't be looked at. */
+function changedAt(file) {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
 // What was read of each note, by file, so a note is read again only when it changes.
 const notes = new Map();
 
@@ -32,7 +41,7 @@ function readNote(file) {
 }
 
 /**
- * The subagents of a Claude conversation, newest first: { agents: [{ id, type, description, status, changed }] }.
+ * The subagents of a Claude conversation, those running first, then the newest: { agents: [{ id, type, description, status, changed }] }.
  * Claude keeps a short note on each, next to its conversation. Only the note and when the conversation last changed
  * are read, never the conversation itself. `status` is 'running', 'done' or 'stopped'.
  */
@@ -50,11 +59,10 @@ export function claudeSubagents({ conversation, cwd }, now = Date.now()) {
     if (!id) continue;
     const note = readNote(path.join(folder, name));
     if (!note) continue;
-    const changed = fs.statSync(path.join(folder, `agent-${id}.jsonl`), { throwIfNoEntry: false })?.mtimeMs
-      ?? fs.statSync(path.join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const changed = changedAt(path.join(folder, `agent-${id}.jsonl`)) || changedAt(path.join(folder, name));
     const status = note.finished ? 'done' : now - changed > QUIET ? 'stopped' : 'running';
     agents.push({ id, type: note.type, description: note.description, status, changed });
   }
-  agents.sort((a, b) => b.changed - a.changed);
+  agents.sort((a, b) => (b.status === 'running') - (a.status === 'running') || b.changed - a.changed);
   return { agents, error: '' };
 }

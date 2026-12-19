@@ -32,6 +32,22 @@ test('Claude subagents are listed newest first, running or done', () => {
   // It finishes.
   agent('b2', { agentType: 'general-purpose', description: 'Find the tests', finished: true }, 0);
   assert.equal(seen()[0][3], 'done');
+  // Running ones go first, however old.
+  agent('c3', { agentType: 'Explore', description: 'Look around' }, 8);
+  assert.deepEqual(seen().map(([name]) => name), ['c3', 'b2', 'a1']);
+});
+
+test('a note is read again only when it changes', () => {
+  agent('e5', { agentType: 'Plan', description: 'aaaa', finished: true }, 1);
+  const meta = path.join(folder, 'agent-e5.meta.json');
+  const time = new Date(Date.now() - 120_000);
+  fs.utimesSync(meta, time, time);
+  assert.equal(seen()[0][2], 'aaaa');
+  fs.writeFileSync(meta, JSON.stringify({ agentType: 'Plan', description: 'bbbb', finished: true }));
+  fs.utimesSync(meta, time, time);
+  assert.equal(seen()[0][2], 'aaaa');
+  fs.writeFileSync(meta, JSON.stringify({ agentType: 'Plan', description: 'bbbbb', finished: true }));
+  assert.equal(seen()[0][2], 'bbbbb');
 });
 
 test('a subagent that went quiet without finishing has stopped', () => {
@@ -45,6 +61,7 @@ test('notes that are broken, half written, too big or of another shape are left 
   agent('big', JSON.stringify({ agentType: 'Plan', description: 'x'.repeat(100_000) }), 1);
   agent('odd', { type: 'Plan' }, 1);
   agent('list', [1, 2], 1);
+  agent('empty', '', 1);
   fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a subagent');
   assert.deepEqual(seen(), [['ok', 'Plan', 'Plan it', 'done']]);
   // A description that isn't text is no description.
