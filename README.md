@@ -204,6 +204,10 @@ Choose them in Settings, under **Colours**, or edit `settings.json` while kittmu
 | `accent` | `theme` (the one that goes with it), `blue`, `purple`, `green`, `orange`, `pink`, `teal` |
 | `style` | `plain`, or `fancy` for boxes and colours |
 
+Keep any other lines the file has. A value that isn't in the table is ignored. The space around kittmux is your
+terminal's, so give it the same background: for Windows Terminal, see
+[above](#before-using-it-in-windows-terminal). Colours of your own aren't supported.
+
 ### Fancy style
 
 **Style: Fancy** puts each part of the sidebar in a box of its own colour, and separates the sessions waiting for you
@@ -238,10 +242,6 @@ from those that are done:
 Each pane's title takes the colour of its AI tool, with a thicker line on the one you're in. The side panel and the
 to-do get boxes, and the last row counts the sessions waiting, done and working. Nothing moves. Where there isn't room
 for the boxes, that part is drawn as in the Plain style.
-
-Keep any other lines the file has. A value that isn't in the table is ignored. The space around kittmux is your
-terminal's, so give it the same background: for Windows Terminal, see
-[above](#before-using-it-in-windows-terminal). Colours of your own aren't supported.
 
 ### Kitty mode
 
