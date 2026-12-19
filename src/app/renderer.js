@@ -32,6 +32,10 @@ export class Renderer {
     this.setTheme();
   }
 
+  get #fancy() {
+    return this.settings.get('style') === 'fancy';
+  }
+
   /** Takes the colours from the settings. */
   setTheme() {
     this.#theme = createTheme(this.settings.get('theme'), this.settings.get('accent'));
@@ -134,7 +138,7 @@ export class Renderer {
         theme: this.#theme.sidebar,
         waiting: this.settings.get('waitingList') ? waitingSessions(this.workspaces.list) : [],
         reminder: this.settings.get('keyReminder') ? this.settings.label('prefix') : null,
-        fancy: this.settings.get('style') === 'fancy',
+        fancy: this.#fancy,
       });
     }
     const area = this.placement.panelArea();
@@ -161,8 +165,12 @@ export class Renderer {
     const { icon, style } = STATUS[pane.status];
     const label = meow(STATUS[pane.status].label);
     const right = rect.x + rect.w;
-    for (let x = rect.x; x < right; x++) grid.set(x, rect.y, '─', on ? t.accent : t.border);
-    let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, on ? t.strongAccent : t.text, rect.w);
+    // In the Fancy style, each tool has its colour, and the focused pane a thicker line.
+    const tool = this.#fancy && t.tools[pane.agent?.id ?? 'shell'];
+    const [rule, ruleStyle, nameStyle] = !tool ? ['─', on ? t.accent : t.border, on ? t.strongAccent : t.text]
+      : on ? ['━', tool, `1;${tool}`] : ['─', t.border, tool];
+    for (let x = rect.x; x < right; x++) grid.set(x, rect.y, rule, ruleStyle);
+    let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, nameStyle, rect.w);
     const room = right - x - label.length - 5; // The status is worth more than the topic.
     if (pane.title !== pane.name && room > 8) x = grid.text(x, rect.y, `· ${fit(pane.title, room - 3)} `, on ? t.strong : t.text);
     x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, t[style], Math.max(0, right - x));
@@ -204,7 +212,7 @@ export class Renderer {
     grid.fill(0, y, grid.cols, 1, t.text);
     const update = this.updates.ready && !this.#note && !on;
     const text = this.#note && !on ? this.#note : update ? `New version: click to restart, or ${this.settings.label('prefix')} U` : hints[mode];
-    grid.text(1, y, text, this.#note || update ? t.note : t.dim, grid.cols - 2);
+    const end = grid.text(1, y, text, this.#note || update ? t.note : t.dim, grid.cols - 2);
     if (on) return;
     const gear = ' ⚙ Settings ';
     const x = grid.cols - gear.length;
@@ -212,5 +220,21 @@ export class Renderer {
     grid.area(0, y, x, 1, { type: update ? 'restart' : 'help' });
     grid.area(x, y, gear.length, 1, { type: 'settings' });
     if (zoomed) grid.text(x - 8, y, ' ZOOMED ', t.strongAccent);
+    if (!this.#fancy) return;
+    // The keys of the hint in colour, and how many sessions wait, are done or work, if there's room.
+    if (!this.#note && !update) {
+      const prefix = this.settings.label('prefix');
+      grid.text(1, y, prefix, t.accent, grid.cols - 2);
+      if (text.startsWith(`${prefix} then ? `)) grid.text(1 + prefix.length + 6, y, '?', t.accent);
+    }
+    let left = x - (zoomed ? 8 : 0) - 1;
+    const counts = ['waiting', 'done', 'working'].map((status) => [status, this.workspaces.list.reduce((n, w) => n + w.count(status), 0)]);
+    for (const [status, n] of counts.filter(([, count]) => count).reverse()) {
+      const part = `[${n} ${status}]`;
+      if (left - part.length <= end + 1) break;
+      left -= part.length;
+      grid.text(left, y, part, t[status]);
+      left -= 1;
+    }
   }
 }
