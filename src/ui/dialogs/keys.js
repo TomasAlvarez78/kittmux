@@ -17,6 +17,7 @@ const KEYS = [
   ['N  W  D', 'new, rename or close a workspace'],
   ['f  p  u', 'files, plan or usage, in the side panel'],
   ['m', 'my prompts in this session, with their answers'],
+  ['a', 'the subagents this Claude session started'],
   ['t', 'show or hide the to-do under them'],
   ['b', 'show or hide the sidebar'],
   ['x', 'close the current pane'],
@@ -28,7 +29,7 @@ const KEYS = [
 const MENU = [
   ['c', 'new session'], ['o', 'next that needs you'], ['v', 'split to the right'], ['-', 'split below'],
   ['1-9', 'go to a session', null], ['hjkl', 'move between panes', null], ['w', 'workspaces'], ['z', 'zoom'],
-  ['f', 'files'], ['p', 'plan'], ['m', 'my prompts'], ['t', 'to-do'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
+  ['f', 'files'], ['p', 'plan'], ['m', 'my prompts'], ['a', 'agents'], ['t', 'to-do'], ['u', 'usage'], ['x', 'close the pane'], ['r', 'resize'], ['e', 'scroll back'],
   ['H', 'history'], ['n', 'name this session'], ['b', 'show or hide sidebar'], ['s', 'settings'], ['q', 'quit'], ['U', 'restart to update'], ['?', 'all keys'],
 ];
 

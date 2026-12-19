@@ -3,12 +3,13 @@ import { editAction } from '../../terminal/editing-keys.js';
 import { keyName } from '../../terminal/input.js';
 import { Note } from '../note/index.js';
 import { textWidth } from '../render.js';
+import { Agents } from './agents.js';
 import { Files } from './files.js';
 import { Plan } from './plan.js';
 import { Prompts } from './prompts.js';
 import { Usage } from './usage.js';
 
-export const TABS = { files: 'Files', plan: 'Plan', prompts: 'Prompts', usage: 'Usage' };
+export const TABS = { files: 'Files', plan: 'Plan', prompts: 'Prompts', agents: 'Agents', usage: 'Usage' };
 const CHECK_EVERY = 1000;
 const MIN_VIEW = 4; // Rows for the tab, and for the note under it.
 const MIN_NOTE = 3;
@@ -21,6 +22,7 @@ export class Panel {
   #files = new Map(); // One per folder, so each keeps its place.
   #plans = new WeakMap(); // One per session.
   #prompts = new WeakMap(); // One per session.
+  #agents = new WeakMap(); // One per session.
   #notes = new Map(); // One per folder.
   #lastTab = 'files';
   #noteRows = null; // While its line is being dragged.
@@ -137,10 +139,11 @@ export class Panel {
   #prepare() {
     if (!this.target || !this.tab) return;
     const { pane, cwd, shared } = this.target;
-    const views = { plan: this.#plans, prompts: this.#prompts }[this.tab];
+    const views = { plan: this.#plans, prompts: this.#prompts, agents: this.#agents }[this.tab];
     if (views) {
       const key = pane ?? NO_SESSION;
-      if (!views.has(key)) views.set(key, this.tab === 'plan' ? new Plan(pane, shared) : new Prompts(pane));
+      const View = { plan: Plan, prompts: Prompts, agents: Agents }[this.tab];
+      if (!views.has(key)) views.set(key, new View(pane, shared));
       views.get(key).shared = shared;
     } else if (this.tab === 'files' && !this.#files.has(cwd)) this.#files.set(cwd, new Files(cwd));
     if (this.settings.get('note') && !this.#notes.has(cwd)) this.#notes.set(cwd, new Note(cwd, this.onChange));
@@ -150,7 +153,7 @@ export class Panel {
     if (this.tab === 'usage') return this.#usage;
     if (!this.tab || !this.target) return null;
     const { pane, cwd } = this.target;
-    const views = { plan: this.#plans, prompts: this.#prompts }[this.tab];
+    const views = { plan: this.#plans, prompts: this.#prompts, agents: this.#agents }[this.tab];
     return (views ? views.get(pane ?? NO_SESSION) : this.#files.get(cwd)) ?? null;
   }
 

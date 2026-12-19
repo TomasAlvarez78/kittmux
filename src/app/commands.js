@@ -9,7 +9,7 @@ import {
 } from '../ui/dialogs/index.js';
 import * as layout from './layout.js';
 
-const PANEL_KEYS = { f: 'files', p: 'plan', m: 'prompts', u: 'usage' };
+const PANEL_KEYS = { f: 'files', p: 'plan', m: 'prompts', a: 'agents', u: 'usage' };
 /** The keys that mean a direction. */
 export const DIRECTIONS = {
   h: 'left', j: 'down', k: 'up', l: 'right', left: 'left', down: 'down', up: 'up', right: 'right',

@@ -195,7 +195,7 @@ test('sessions are named by what they are about, unless the user names them', un
   await s.sees(/Claude Code · Fix the parser/);
   fs.appendFileSync(log, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'It is **fine**.' }] } })}\n`);
   await s.keys('\x02', 'm', '\r');
-  await s.sees(/Files +Plan +Prompts +Usage[^]*‹ 1 of 1[^]*can you look at the[^]*It is fine\./);
+  await s.sees(/Files +Plan +Prompts +Agents +Usage[^]*‹ 1 of 1[^]*can you look at the[^]*It is fine\./);
   await s.keys('\x02', 'm');
   await s.keys('\x02', 'n', ...'mine', '\r');
   await s.sees(/▎1 +○ mine/);

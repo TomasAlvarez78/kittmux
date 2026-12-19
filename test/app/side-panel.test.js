@@ -139,7 +139,7 @@ test('the to-do saves itself in the folder of the session', unix, async () => {
   await s.keys('echo it-$((1+1))\r');
   await s.sees(/it-2/);
   // It's under the files, and each gets its own keys.
-  await s.sees(/Files +Plan +Prompts +Usage[^]*── TODO\.md · Saved ─+ × ─/);
+  await s.sees(/Files +Plan +Prompts +Agents +Usage[^]*── TODO\.md · Saved ─+ × ─/);
   await s.click('Files');
   await s.keys('j', '\x02', 'j', 'Z', '\t', 'k', '\x1b');
   await sleep(100);

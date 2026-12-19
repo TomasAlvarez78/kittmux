@@ -58,7 +58,8 @@ test('the position in a file is the one of the file on screen', () => {
 test('every tab stays inside its area at any size', () => {
   const panel = make({ 'a.md': '# T\n\n| a | b |\n|-|-|\n| c | d |', 'b.js': 'x\n'.repeat(50) });
   const plans = [1, 2].map((n) => ({ file: path.join(panel.target.cwd, 'a.md'), changed: n }));
-  const agent = { name: 'Claude Code', plans: () => ({ plans, note: 'A note that is long enough to need several lines in a narrow panel' }) };
+  const subagents = () => ({ agents: Array.from({ length: 9 }, (_, i) => ({ id: `${i}`, type: 'a-very-long-subagent-type', description: 'A description long enough to be cut', status: ['running', 'done', 'stopped'][i % 3], changed: Date.now() - i * 60_000 })), error: '' });
+  const agent = { name: 'Claude Code', subagents, plans: () => ({ plans, note: 'A note that is long enough to need several lines in a narrow panel' }) };
   panel.follow({ ...panel.target, pane: { follow() {}, agent, conversation: 'x', cwd: '/', since: 0 } });
   const check = () => {
     for (let w = 1; w < 30; w++) {
@@ -73,6 +74,8 @@ test('every tab stays inside its area at any size', () => {
   panel.view.open(0);
   check();
   panel.show('plan');
+  check();
+  panel.show('agents');
   check();
   panel.move('down');
   check();
@@ -150,5 +153,44 @@ test('the prompts of a session, with their answers', () => {
   for (let w = 1; w < 30; w++) draw(panel, w, 12);
   assert.match(draw(panel).join('\n'), /Nothing asked yet/);
   press('\r', '\x1b[A', '\x1b[C');
+  panel.close();
+});
+
+test('the subagents of a session, newest first, and scrolled when there are too many', () => {
+  const panel = make();
+  panel.settings.set('note', false);
+  panel.show('agents');
+  assert.match(draw(panel)[2], /Open an AI session/);
+  const agents = [];
+  let error = '';
+  const agent = { name: 'Claude Code', subagents: ({ conversation }) => (conversation === 'c1' ? { agents, error } : null) };
+  panel.follow({ pane: { follow() {}, agent, conversation: 'c1', cwd: '/' }, cwd: '/', shared: false });
+  assert.match(draw(panel)[2], /No subagents in this session yet/);
+  const now = Date.now();
+  agents.push({ id: 'b', type: 'code-reviewer', description: 'Review the parser', status: 'running', changed: now - 60_000 },
+    { id: 'a', type: 'Explore', description: '', status: 'done', changed: now - 3_600_000 });
+  assert.equal(panel.view.refresh(), true);
+  assert.equal(panel.view.refresh(), false);
+  const rows = draw(panel);
+  assert.match(rows[2], /2 subagents, 1 running/);
+  assert.match(rows[4], /● code-reviewer +1m +$/);
+  assert.match(rows[5], /running · Review the parser/);
+  assert.match(rows[6], /✓ Explore +1h +$/);
+  assert.match(rows[7], /│ +done +$/);
+  // Too many to show: the keys and the wheel scroll, and stop at the ends.
+  for (let i = 0; i < 10; i++) agents.push({ id: `x${i}`, type: `helper-${i}`, description: '', status: 'stopped', changed: now - 7_200_000 });
+  panel.view.refresh();
+  draw(panel, 40, 8);
+  assert.match(panel.view.hint, /scroll/);
+  panel.view.key('end');
+  assert.match(draw(panel, 40, 8).join('\n'), /helper-9/);
+  panel.view.wheel(3);
+  panel.view.key('home');
+  assert.match(draw(panel, 40, 8)[4], /code-reviewer/);
+  error = 'Claude\'s subagents can\'t be read';
+  panel.view.refresh();
+  assert.match(draw(panel)[2], /can't be read/);
+  panel.follow({ pane: { follow() {}, agent: { name: 'GitHub Copilot' }, conversation: 'c2', cwd: '/' }, cwd: '/', shared: false });
+  assert.match(draw(panel)[2], /Not available for GitHub Copilot/);
   panel.close();
 });
