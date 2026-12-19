@@ -22,7 +22,7 @@ On macOS, kittmux SHALL play the system's Ping and Glass sounds with `afplay`; e
 - **WHEN** `afplay` isn't there
 - **THEN** the bell rings
 
-Tested by: `test/system/files.test.js` "without a sound player, alerts ring the bell", "a sound player that fails falls back to the bell"
+Tested by: `test/system/files.test.js` "without a sound player, alerts ring the bell", "a sound player that fails falls back to the bell"; `test/app/alerts.test.js` "alerts make a sound, also from a hidden workspace"
 
 ### Requirement: Notifications for what isn't seen
 A desktop notification SHALL appear when a session needs the user or finishes, only if the user can't see that session, and SHALL say only the tool, the workspace and what happened. It SHALL use what each terminal supports, and ring the bell where it may have nothing.
