@@ -7,13 +7,13 @@ What the keyboard and the mouse do: the keys after Ctrl+B, the editing keys, cli
 ## Requirements
 
 ### Requirement: Command key
-After the command key (Ctrl+B by default), a box SHALL show what can follow, most useful first, each clickable; pressing it again SHALL send it to the program.
+After the command key (Ctrl+B by default), a box SHALL show what can follow, most useful first, and a click on a single key SHALL do what that key does. Pressing the command key again SHALL send it to the program.
 
 #### Scenario: Click a key
 - **WHEN** the user clicks `z` in the box
 - **THEN** the pane is zoomed, as if `z` was pressed
 
-Tested by: `test/app/keys.test.js` "the command key shows what can follow, and the keys can be clicked"; `test/ui/dialogs.test.js` "the key menu stays inside any window"
+Tested by: `test/app/keys.test.js` "the command key shows what can follow, and the keys can be clicked"; `test/ui/dialogs.test.js` "the key menu stays inside any window"; No test yet for sending the command key to the program
 
 ### Requirement: Reading keys
 kittmux SHALL read keys sent the usual way and the new way, join sequences cut in half, deliver a lone Esc after a short wait, keep a paste as one piece even if it contains Ctrl+B, and switch the new way off on leaving.

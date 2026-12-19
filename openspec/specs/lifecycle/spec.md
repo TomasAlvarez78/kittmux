@@ -34,7 +34,7 @@ When its code changes, kittmux SHALL offer to restart in the last row, check fir
 Tested by: `test/app/restart.test.js` "it offers to restart when its code changes, and only if the new code works"
 
 ### Requirement: Quit and restore
-Quitting SHALL save the layout and stop every session, and the next start SHALL reopen the same workspaces, panes and folders; `--fresh` SHALL start empty and keep the previous layout aside.
+Quitting SHALL save the layout and stop every session, and the next start SHALL reopen the same workspaces, panes and folders.
 
 #### Scenario: Quit and start
 - **WHEN** the user quits and starts kittmux again
@@ -42,8 +42,17 @@ Quitting SHALL save the layout and stop every session, and the next start SHALL 
 
 Tested by: `test/app/sessions.test.js` "closing the window saves the layout and stops the sessions", "split, type, resize, zoom, quit and restore"
 
+### Requirement: Start empty
+`kittmux --fresh` SHALL start with no sessions and keep the previous layout as `state.previous.json`.
+
+#### Scenario: Fresh start
+- **WHEN** the user runs `kittmux --fresh`
+- **THEN** no saved session opens, and the earlier layout is kept aside
+
+Tested by: No test yet
+
 ### Requirement: Each system
-The state folder and default shell SHALL follow each system: `%LOCALAPPDATA%\kittmux` on Windows and `~/.local/state/kittmux` elsewhere.
+The state folder and default shell SHALL follow each system: `%LOCALAPPDATA%\kittmux` on Windows, `$XDG_STATE_HOME/kittmux` on Linux when that is set, and `~/.local/state/kittmux` otherwise.
 
 #### Scenario: Windows
 - **WHEN** kittmux runs on Windows

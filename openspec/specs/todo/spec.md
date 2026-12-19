@@ -49,4 +49,4 @@ Dragging the to-do's line SHALL change its height, and `×` or Ctrl+B then `t` S
 - **WHEN** the user drags the to-do's line up
 - **THEN** the to-do gets taller
 
-Tested by: `test/app/mouse.test.js` "everything clickable works"; `test/ui/fancy.test.js` "the Fancy side panel is a box, with the to-do in another, and clicks land where they did"
+Tested by: `test/app/side-panel.test.js` "the to-do saves itself in the folder of the session"

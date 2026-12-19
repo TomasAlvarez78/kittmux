@@ -22,7 +22,7 @@ Tested by: `test/app/sessions.test.js` "sessions start in the folder chosen in t
 - **WHEN** the user runs `kittmux something-else`
 - **THEN** kittmux says `Unknown command`, opens nothing and exits with an error
 
-Tested by: `test/app/sessions.test.js` "rejects unknown commands"
+Tested by: `test/app/sessions.test.js` "rejects unknown commands", "agent status, resume, and falling back to a new conversation"
 
 ### Requirement: Continue conversations
 On restart, each Claude Code and Copilot pane SHALL continue the conversation it was in, also after `/resume` or `/clear`; Codex and Antigravity SHALL continue the latest one in their folder; shells SHALL start again in their folder.
@@ -61,7 +61,7 @@ kittmux SHALL follow which conversation a running Claude or Copilot session is i
 Tested by: `test/agents/history.test.js` "the conversation a running Claude is in comes from its own note, if it can be trusted", "the conversation a running Copilot is in comes from its log"
 
 ### Requirement: Automatic names
-Each AI session SHALL show what it's about without asking any AI: the tool's own title for Claude Code and Copilot, otherwise the most telling words of the first prompts. A name the user types SHALL win, and an empty one SHALL bring the automatic name back. A setting SHALL switch automatic names off.
+Each Claude Code, Copilot and Antigravity session SHALL show what it's about without asking any AI: the tool's own title for Claude Code and Copilot, otherwise the most telling words of the first prompts. Codex, shells, and Antigravity sessions that share a folder SHALL have no automatic name. A name the user types SHALL win, and an empty one SHALL bring the automatic name back. A setting SHALL switch automatic names off.
 
 #### Scenario: User names a session
 - **WHEN** the user gives a session a name with Ctrl+B then `n`

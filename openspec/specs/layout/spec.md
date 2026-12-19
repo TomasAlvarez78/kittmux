@@ -43,11 +43,11 @@ Ctrl+B then `h j k l` or arrows SHALL move to the neighbouring pane, and `1` to 
 Tested by: `test/app/layout.test.js` "moves between neighbours"
 
 ### Requirement: Resize
-Ctrl+B then `r` and the arrows, or dragging a divider, SHALL move the divider on the matching axis, keeping each pane at least 20 columns and 4 rows.
+Ctrl+B then `r` and the arrows, or dragging a divider, SHALL move the divider on the matching axis, keeping it between 10% and 90% of the space the two sides share.
 
 #### Scenario: Resize to the limit
 - **WHEN** the user keeps making a pane smaller
-- **THEN** it stops at its minimum size
+- **THEN** the divider stops at 10% of the shared space
 
 Tested by: `test/app/layout.test.js` "resizing moves the divider on the matching axis, within limits"; `test/app/mouse.test.js` "drag to resize, wheel to scroll, select to copy"
 

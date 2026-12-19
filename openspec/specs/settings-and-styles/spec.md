@@ -43,7 +43,7 @@ The Plain style SHALL be the default, and SHALL look exactly as it did, in chara
 Tested by: `test/ui/plain.test.js` "the Plain style looks as it always did"; `test/system/settings.test.js` "the style is Plain unless Fancy is chosen"
 
 ### Requirement: Fancy style
-The Fancy style SHALL add boxes and colours that stand out from the background (contrast at least 3:1), colour pane titles by tool with a thicker line on the focused one, count the sessions in the last row, and not move anything a click finds.
+The Fancy style SHALL add boxes and colours that stand out from the background (contrast at least 3:1 in the four themes with their own palette), colour pane titles by tool with a thicker line on the focused one, count the sessions in the last row, and not move anything a click finds in the panes, the side panel or the last row.
 
 #### Scenario: Narrow window
 - **WHEN** the last row has no room for the counts

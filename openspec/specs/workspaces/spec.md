@@ -31,7 +31,7 @@ On start, only the workspace used last SHALL start its sessions; the others SHAL
 - **WHEN** kittmux starts with two saved workspaces
 - **THEN** only the last used one starts its programs
 
-Tested by: `test/app/sessions.test.js` "split, type, resize, zoom, quit and restore"
+Tested by: `test/app/sessions.test.js` "workspaces keep their own sessions, which go on running when hidden"
 
 ### Requirement: Saved state
 Workspaces, panes, folders and layout SHALL be saved and opened again on the next start. Older saved files SHALL be converted, and unusable ones kept aside.

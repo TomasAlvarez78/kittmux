@@ -39,13 +39,13 @@ Besides the sessions the user opens, kittmux SHALL start programs only from `bin
 Tested by: `test/architecture.test.js` "the code follows its architecture", "each rule of the architecture finds what breaks it"
 
 ### Requirement: The Usage tab runs the tools only to read limits
-The Usage tab SHALL run `claude --safe-mode -p /usage` and `agy usage` only while it is open, and a setting SHALL switch it off.
+The Usage tab SHALL run `claude` and `agy` only to read their limits, only while it is open, and a setting SHALL switch it off.
 
 #### Scenario: Usage tab off
 - **WHEN** the Usage tab is switched off in the settings
 - **THEN** the side panel doesn't offer it, and those commands are never run
 
-Tested by: `test/app/side-panel.test.js` "the usage panel reads each tool, and copes when one fails"; No test yet for the setting that hides the tab
+Tested by: `test/app/side-panel.test.js` "the usage panel reads each tool, and copes when one fails"
 
 ### Requirement: Fixed dependencies
 kittmux SHALL depend only on `node-pty`, `@xterm/headless` and `@xterm/addon-unicode11`, at pinned versions.
