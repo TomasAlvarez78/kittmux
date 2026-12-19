@@ -79,7 +79,7 @@ Never take a key that doesn't follow Ctrl+B: those belong to the program in the 
 ## Before you're done
 
 - `npm test` passes, also `test/architecture.test.js`.
-- The change's spec in `openspec/changes/<name>/specs/` says what is new, and names the new tests under "Tested by".
+- The change's spec in `openspec/changes/<name>/specs/` says what is new, and names the new tests under "Tested by:".
 - If it starts a program, reads a new place or saves something new, the README's "Security" says so.
 - Nothing in it is slow: the screen is drawn many times per second, so drawing never reads files.
 - For something big, offer the user a review by the `architecture-reviewer` agent.
