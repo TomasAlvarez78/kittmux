@@ -328,6 +328,9 @@ The code is in folders by what it's responsible for, and each one may only use s
 | `src/terminal` | Runs programs, and reads keys and the mouse |
 | `src/system` | Files, settings, finding programs and alerts |
 
+What kittmux does is described in `openspec/specs/`, and each change is planned in `openspec/changes/` with
+[OpenSpec](https://github.com/Fission-AI/OpenSpec). Its command is only needed to work on kittmux, not to run it.
+
 `npm test` runs the tests, and one of them checks those rules. [AGENTS.md](AGENTS.md) explains them, for people and for AI
 tools, and has [steps for adding](.claude/skills/extend-kittmux/SKILL.md) an AI tool, a tab, a dialog, a setting or a key.
 `scripts/port-rules.py` regenerates the status rules from herdr's. See `NOTICE` for what is adapted from herdr.
