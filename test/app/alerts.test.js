@@ -72,8 +72,7 @@ test('the waiting list covers every workspace and goes to a session', unix, asyn
   await s.click('Show the key reminder');
   await s.click('Show the waiting list');
   await s.keys('\x1b');
-  await sleep(100);
-  assert.doesNotMatch(s.screen(), /WAITING|then ─/);
+  await s.sees(/^(?![^]*(?:WAITING|then ─))/); // Both are gone.
   await s.quits();
   s = open();
   await s.sees(/▎Other/);
@@ -91,7 +90,7 @@ test('jumping to a waiting session keeps the done mark of the others', unix, asy
   await s.keys('askl\r', '\x02', 'h', 'later\r', '\x02', 'N', 'Two', '\r', '\r', '\x1b');
   await s.sees(/▎Two/);
   await s.sees(/Main +1 waiting/);
-  await sleep(1500); // The other one finishes too.
+  await s.sees(/✓ Claude Code/); // The other one finishes too, in the waiting list.
   await s.keys('\x02', 'o');
   await s.sees(/▎2 +▲ Claude Code/);
   await s.sees(/1 +✓ Claude Code/);

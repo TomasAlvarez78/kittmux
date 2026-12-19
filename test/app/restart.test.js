@@ -22,7 +22,7 @@ test('it offers to restart when its code changes, and only if the new code works
   const app = path.join(copy, 'src', 'app', 'app.js');
   const good = fs.readFileSync(app, 'utf8');
   fs.writeFileSync(app, `${good}\nthis is a mistake`);
-  await s.sees(/New version: click to restart/);
+  await ready();
   await s.click('New version');
   await s.sees(/has a mistake, so this one keeps running: SyntaxError/);
   fs.writeFileSync(app, good);
@@ -57,7 +57,7 @@ test('it offers to restart when its code changes, and only if the new code works
   await s.keys('\x02', 'c', SHELL, '\r', '\r');
   await s.sees(/2 Shell/);
   fs.appendFileSync(app, '\n');
-  await s.sees(/New version/);
+  await ready();
   await s.keys('\x02', 'U');
   await s.sees(/Restart\? It stops what runs in the shells/);
   await s.keys('n');
