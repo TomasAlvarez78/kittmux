@@ -184,7 +184,19 @@ test('the subagents of a session, newest first, and scrolled when there are too 
   assert.match(panel.view.hint, /scroll/);
   panel.view.key('end');
   assert.match(draw(panel, 40, 8).join('\n'), /helper-9/);
+  // The wheel goes the way it does elsewhere: down shows later ones.
+  panel.view.key('home');
   panel.view.wheel(3);
+  assert.equal(panel.view.first, 1);
+  panel.view.wheel(-3);
+  assert.equal(panel.view.first, 0);
+  // At the end, a list that gets shorter keeps the place in range.
+  panel.view.key('end');
+  agents.splice(3);
+  panel.view.refresh();
+  assert.equal(panel.view.first, agents.length - panel.view.height);
+  agents.push(...Array.from({ length: 10 }, (_, i) => ({ id: `y${i}`, type: `helper-${i}`, description: '', status: 'stopped', changed: now - 7_200_000 })));
+  panel.view.refresh();
   panel.view.key('home');
   assert.match(draw(panel, 40, 8)[4], /code-reviewer/);
   error = 'Claude\'s subagents can\'t be read';

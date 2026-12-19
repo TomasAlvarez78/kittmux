@@ -47,7 +47,7 @@ export class Agents {
   }
 
   wheel(lines) {
-    this.#scroll(Math.sign(lines) * -1);
+    this.#scroll(Math.sign(lines));
   }
 
   get hint() {

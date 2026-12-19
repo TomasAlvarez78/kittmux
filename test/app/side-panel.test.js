@@ -114,6 +114,24 @@ test('the plan panel follows the session and its changes', unix, async () => {
   await s.quits();
 });
 
+test('the agents panel shows the subagents of the Claude session', unix, async () => {
+  const { dir, open } = setup();
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  await s.keys('\x02', 'a');
+  await s.sees(/No subagents in this session yet/);
+  const { conversation, cwd } = s.saved().workspaces[0].panes[0];
+  const folder = path.join(dir, '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), conversation, 'subagents');
+  fs.mkdirSync(folder, { recursive: true });
+  const note = (finished) => JSON.stringify({ agentType: 'code-reviewer', description: 'Review the parser', ...(finished && { finished }) });
+  fs.writeFileSync(path.join(folder, 'agent-a1.meta.json'), note(false));
+  fs.writeFileSync(path.join(folder, 'agent-a1.jsonl'), '{}\n');
+  await s.sees(/1 subagent, 1 running[^]*● code-reviewer[^]*running · Review the parser/);
+  fs.writeFileSync(path.join(folder, 'agent-a1.meta.json'), note(true));
+  await s.sees(/✓ code-reviewer[^]*done · Review the parser/);
+  await s.quits();
+});
+
 test('the to-do saves itself in the folder of the session', unix, async () => {
   const { dir, open } = setup();
   const file = path.join(dir, 'proj', 'TODO.md');
