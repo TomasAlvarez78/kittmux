@@ -14,9 +14,9 @@ const PROJECT = '/tmp/kittmux-scenes';
 const MINUTE = 60_000;
 
 /** A window with three workspaces and sessions in every state, ready to draw. */
-function setup({ cols, rows, settings: chosen = {}, panel: tab = null }) {
-  fs.rmSync(PROJECT, { recursive: true, force: true });
-  fs.mkdirSync(PROJECT);
+function setup({ cols, rows, settings: chosen = {}, panel: tab = null, inNote = false }) {
+  // Always the same content, so two test runs at once don't disturb each other.
+  fs.mkdirSync(PROJECT, { recursive: true });
   fs.writeFileSync(path.join(PROJECT, 'TODO.md'), '# To-do\n\n- [ ] colours\n- [x] boxes\n');
   const settings = new Settings({ dir: '/nowhere', write() {} });
   for (const [key, value] of Object.entries(chosen)) settings.set(key, value);
@@ -32,7 +32,7 @@ function setup({ cols, rows, settings: chosen = {}, panel: tab = null }) {
     return ws;
   };
   const list = [
-    make(1, 'App', [['claude', 'working', 2], ['copilot', 'waiting', 5], [null, 'shell', 0]]),
+    make(1, 'App', [['claude', 'working', 2, 'Fix the parser'], ['copilot', 'waiting', 5], [null, 'shell', 0]]),
     make(2, 'Backend', [['agy', 'done', 12], ['codex', 'idle', 90]]),
     make(3, 'Docs', []),
   ];
@@ -44,7 +44,8 @@ function setup({ cols, rows, settings: chosen = {}, panel: tab = null }) {
   if (tab) {
     panel.follow({ pane: null, cwd: PROJECT, shared: false });
     panel.show(tab);
-    panel.focused = false;
+    panel.focused = inNote;
+    panel.inNote = inNote;
   }
   const renderer = new Renderer({ stdout, settings, workspaces, view, placement, panel, updates: { ready: false }, onFrame() {} });
   return { renderer, settings, view, workspaces, panel, stdout };
@@ -52,7 +53,7 @@ function setup({ cols, rows, settings: chosen = {}, panel: tab = null }) {
 
 /** Each window to compare, as [name, options, what to do before drawing]. */
 export const SCENES = [];
-for (const theme of ['terminal', 'catppuccin-mocha', 'nord']) {
+for (const theme of ['terminal', 'catppuccin-mocha', 'tokyo-night', 'gruvbox', 'nord']) {
   for (const [cols, rows] of [[120, 32], [80, 20], [60, 12]]) {
     SCENES.push([`${theme} ${cols}x${rows}`, { cols, rows, settings: { theme } }]);
   }
@@ -70,6 +71,8 @@ for (const theme of ['terminal', 'catppuccin-mocha', 'nord']) {
   }]);
 }
 SCENES.push(['narrow sidebar, no reminder', { cols: 90, rows: 26, settings: { sidebarWidth: 20, keyReminder: false } }]);
+SCENES.push(['wide sidebar, two columns of keys', { cols: 110, rows: 32, settings: { sidebarWidth: 30 } }]);
+SCENES.push(['writing in the to-do', { cols: 120, rows: 32, settings: { theme: 'catppuccin-mocha' }, panel: 'files', inNote: true }]);
 SCENES.push(['resize mode', { cols: 90, rows: 26 }, ({ view }) => { view.mode = 'resize'; }]);
 
 /** Draws a scene: { text, ansi, hits }. `ansi` is the hash of all that was sent; `hits`, what a click finds. */
@@ -90,7 +93,13 @@ export async function drawScene([, options, prepare = () => {}]) {
   await new Promise((resolve) => { term.write(ansi, resolve); });
   const text = Array.from({ length: rows }, (_, y) => term.buffer.active.getLine(y).translateToString(true));
   term.dispose();
-  const name = (target) => target && Object.entries(target).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => `${k}=${v}`).join(',');
+  // A target's plain values, also those of small objects in it, such as { index, by }. Sessions and workspaces are left out.
+  const plain = (v) => ['string', 'number', 'boolean'].includes(typeof v);
+  const name = (target) => target && Object.entries(target).map(([k, v]) => {
+    if (plain(v)) return `${k}=${v}`;
+    const inside = v && v.constructor === Object ? Object.entries(v).filter(([, w]) => plain(w)) : [];
+    return inside.length ? `${k}={${inside.map(([a, w]) => `${a}=${w}`).join(',')}}` : null;
+  }).filter(Boolean).join(',');
   const hits = [];
   for (let y = 0; y < rows; y++) {
     let row = '';
