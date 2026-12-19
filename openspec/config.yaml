@@ -1,0 +1,35 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  kittmux runs several AI coding sessions and shells side by side in one terminal. AGENTS.md says what it must never
+  do (network, background services, new dependencies, starting programs that spend AI credits, reading login details,
+  saving what's on screen) and where code goes. A change that needs any of that stops and asks the user.
+
+  Write plain, short English, about what the user sees and does, not about classes or files.
+  The repository is public: no personal names, computer names, email addresses, or paths of one computer.
+skillsScope: project
+
+rules:
+  specs:
+    - One requirement per behaviour the user can see or rely on.
+    - Every scenario uses WHEN and THEN, and can be checked by a test.
+    - Under each requirement, a line "Tested by:" names the test file and test title that prove it, or says "No test yet".
+  proposal:
+    - State what is out of scope.
+    - Say whether it touches anything in "What it must never do" of AGENTS.md. If it does, the user decides first.
+  tasks:
+    - One task is one commit, with a test that fails without it.
+    - The last tasks update README.md and, for a release, the version in package.json and package-lock.json.
+
+operations:
+  apply:
+    guidance:
+      - Work on a branch in a git worktree; the user keeps using kittmux from main.
+      - After each task, npm test passes, then the task is committed and audited before the next one.
+  archive:
+    guidance:
+      - Archive only after the user approves merging, then check openspec validate --specs --strict.
