@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Alerts } from '../../src/system/alert.js';
 import { FolderField } from '../../src/ui/dialogs/index.js';
 import {
-  completeName, listFolder, resolveFolder, showFolder, splitTyped,
+  completeName, listFolder, readText, resolveFolder, showFolder, splitTyped,
 } from '../../src/system/files.js';
 import { Grid } from '../../src/ui/render.js';
 import { createTheme } from '../../src/ui/theme.js';
@@ -167,4 +167,17 @@ test('notifications use what each terminal has, and ring the bell where it may h
   assert.equal(sent({ WT_SESSION: 'x' }, { rang: true }), common);
   assert.equal(sent({}), '\x07');
   assert.equal(sent({}, { rang: true }), '');
+});
+
+test('files over 1 MB, or that are not text, are not shown', () => {
+  const dir = temp();
+  const write = (name, data) => {
+    fs.writeFileSync(path.join(dir, name), data);
+    return readText(path.join(dir, name));
+  };
+  assert.equal(write('fits.txt', 'a'.repeat(1024 * 1024)).text.length, 1024 * 1024);
+  assert.match(write('big.txt', 'a'.repeat(1024 * 1024 + 1)).error, /Too big to show \(1\.0 MB; the limit is 1 MB\)/);
+  assert.equal(write('image.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0x0d])).error, 'This file isn\'t text');
+  assert.equal(write('wide.txt', Buffer.from('\ufeffhi\n', 'utf16le')).text, 'hi\n');
+  assert.equal(readText(dir).error, 'This isn\'t a normal file');
 });

@@ -289,3 +289,35 @@ test('rejects unknown commands', async () => {
   assert.match(s.text(), /Unknown command: nope/);
   await s.close();
 });
+
+test('an AI tool started by hand in a shell gets no status', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('claude by hand\r');
+  await s.sees(/args: by hand/);
+  await s.keys('work\r');
+  await sleep(1500);
+  assert.doesNotMatch(s.screen(), /working|waiting|done|idle/);
+  await s.keys('ask\r');
+  await sleep(1500);
+  assert.doesNotMatch(s.screen(), /working|waiting|done|idle/);
+  await s.keys('\x04');
+  await s.quits();
+});
+
+test('--fresh starts empty, and keeps the saved layout aside', unix, async () => {
+  const { dir, open } = setup();
+  let s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.quits();
+  const saved = fs.readFileSync(path.join(dir, 'state', 'state.json'), 'utf8');
+  s = open('--fresh');
+  await s.sees(/New session ─/);
+  assert.doesNotMatch(s.screen(), /1 Shell/);
+  await s.keys('\x1b');
+  await s.sees(/No sessions/);
+  assert.equal(fs.readFileSync(path.join(dir, 'state', 'state.previous.json'), 'utf8'), saved);
+  await s.keys('q');
+  assert.equal(await s.exited, 0);
+});

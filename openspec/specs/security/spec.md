@@ -63,7 +63,7 @@ kittmux SHALL save only settings, workspace names, session names the user typed,
 - **WHEN** kittmux saves its state
 - **THEN** the file holds the layout, folders, tool names and conversation ids, and no screen text or conversation text
 
-Tested by: `test/app/state.test.js` "saves and loads"; `test/agents/activity.test.js` "daily totals outlive the logs"; No test yet for "never reads login details"
+Tested by: `test/app/state.test.js` "saves and loads"; `test/agents/activity.test.js` "daily totals outlive the logs"; `test/architecture.test.js` "the code follows its architecture", "each rule of the architecture finds what breaks it"
 
 ### Requirement: Reads only what it shows
 The side panel SHALL write only the to-do file, and only after the user types in it. Everything else it SHALL only read. For subagents it SHALL read only Claude's note on each one and when its conversation last changed, never the conversation.

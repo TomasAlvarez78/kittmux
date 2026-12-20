@@ -49,4 +49,4 @@ Ctrl+B then `b` SHALL show or hide the sidebar.
 - **WHEN** the user presses Ctrl+B then `b`
 - **THEN** the sidebar is hidden and the panes take its space
 
-Tested by: No test yet
+Tested by: `test/app/keys.test.js` "the sidebar hides and comes back, and the pane takes its room"

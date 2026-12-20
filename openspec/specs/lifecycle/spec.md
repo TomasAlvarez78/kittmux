@@ -22,7 +22,7 @@ Tested by: `test/system/version.test.js` "--version and -v show the version, wit
 - **WHEN** the user runs `kittmux doctor`
 - **THEN** it reports Node, the terminal and where each tool was found
 
-Tested by: No test yet
+Tested by: `test/app/doctor.test.js` "doctor reports the system, the terminal and each tool"
 
 ### Requirement: Restart for new code
 When its code changes, kittmux SHALL offer to restart in the last row, check first that the new code loads, and open the sessions again as after quitting.
@@ -49,7 +49,7 @@ Tested by: `test/app/sessions.test.js` "closing the window saves the layout and 
 - **WHEN** the user runs `kittmux --fresh`
 - **THEN** no saved session opens, and the earlier layout is kept aside
 
-Tested by: No test yet
+Tested by: `test/app/sessions.test.js` "--fresh starts empty, and keeps the saved layout aside"
 
 ### Requirement: Each system
 The state folder and default shell SHALL follow each system: `%LOCALAPPDATA%\kittmux` on Windows, `$XDG_STATE_HOME/kittmux` on Linux when that is set, and `~/.local/state/kittmux` otherwise.

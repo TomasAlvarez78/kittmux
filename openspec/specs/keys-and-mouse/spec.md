@@ -13,7 +13,7 @@ After the command key (Ctrl+B by default), a box SHALL show what can follow, mos
 - **WHEN** the user clicks `z` in the box
 - **THEN** the pane is zoomed, as if `z` was pressed
 
-Tested by: `test/app/keys.test.js` "the command key shows what can follow, and the keys can be clicked"; `test/ui/dialogs.test.js` "the key menu stays inside any window"; No test yet for sending the command key to the program
+Tested by: `test/app/keys.test.js` "the command key shows what can follow, and the keys can be clicked"; `test/ui/dialogs.test.js` "the key menu stays inside any window"; `test/app/keys.test.js` "the command key pressed twice reaches the program"
 
 ### Requirement: Reading keys
 kittmux SHALL read keys sent the usual way and the new way, join sequences cut in half, deliver a lone Esc after a short wait, keep a paste as one piece even if it contains Ctrl+B, and switch the new way off on leaving.

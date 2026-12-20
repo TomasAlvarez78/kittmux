@@ -82,3 +82,32 @@ test('the command key shows what can follow, and the keys can be clicked', unix,
   assert.doesNotMatch(s.screen(), /split to the right/);
   await s.quits();
 });
+
+test('the command key pressed twice reaches the program', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('cat -v\r');
+  await sleep(200);
+  await s.keys('\x02', '\x02', '\r');
+  await s.sees(/\^B/);
+  assert.doesNotMatch(s.screen(), /split to the right/);
+  await s.keys('\x03');
+  await s.quits();
+});
+
+test('the sidebar hides and comes back, and the pane takes its room', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.sees(/▎1  \$ Shell/);
+  await s.keys('\x02', 'b');
+  await s.sees(/^(?![^]*(?:SESSIONS|▎1  \$ Shell))/);
+  await s.keys('clear; stty size\r');
+  await s.sees(/28 120/);
+  await s.keys('\x02', 'b');
+  await s.sees(/▎1  \$ Shell/);
+  await s.keys('clear; stty size\r');
+  await s.sees(/28 95/);
+  await s.quits();
+});

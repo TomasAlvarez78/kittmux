@@ -31,7 +31,7 @@ Shells, and AI tools started by hand inside a shell, SHALL get no status.
 - **WHEN** the user runs `claude` inside a shell pane
 - **THEN** the pane shows no status
 
-Tested by: No test yet
+Tested by: `test/app/sessions.test.js` "an AI tool started by hand in a shell gets no status"
 
 ### Requirement: Screen tracking
 kittmux SHALL keep each pane's screen, title and exit code, and answer the program's cursor position queries.

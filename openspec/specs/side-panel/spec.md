@@ -22,7 +22,7 @@ The Files tab SHALL show the session's folder read-only, format Markdown, hide h
 - **WHEN** a file holds terminal control codes
 - **THEN** they are never sent to the terminal
 
-Tested by: `test/app/side-panel.test.js` "the files panel shows folders and files beside the session"; `test/ui/markdown.test.js` "inline formatting", "blocks", "tables fit, or become lists when there is no room", "nothing is ever wider than the space", "control codes in a file never reach the terminal"; No test yet for the 1 MB and not-text limits
+Tested by: `test/app/side-panel.test.js` "the files panel shows folders and files beside the session"; `test/ui/markdown.test.js` "inline formatting", "blocks", "tables fit, or become lists when there is no room", "nothing is ever wider than the space", "control codes in a file never reach the terminal"; `test/system/files.test.js` "files over 1 MB, or that are not text, are not shown"
 
 ### Requirement: Plan
 The Plan tab SHALL show the plan written by the session's tool (Claude Code, Copilot or Antigravity), updated as it changes, with a choice when there are several.
