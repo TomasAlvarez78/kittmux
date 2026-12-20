@@ -26,7 +26,8 @@ const STARTS_PROGRAMS = ['bin/kittmux.js', 'src/app/update.js', 'src/agents/shar
 const PACKAGES = ['@xterm/addon-unicode11', '@xterm/headless', 'node-pty'];
 const NETWORK = /\b(?:fetch|WebSocket|EventSource|getBuiltinModule)\s*\(/;
 // Where the AI tools keep their logins. kittmux never reads them, so their names never appear in its code.
-const LOGINS = /credentials\.json|\bauth\.json|oauth_creds|google_accounts|apps\.json|hosts\.json|\.netrc|keychain|-password\b|secret-tool|cmdkey|auth token|_API_KEY|_TOKEN\b|\.key['"`]/i;
+const LOGINS = /credentials\.json|\bauth\.json|oauth_creds|google_accounts|apps\.json|hosts\.json|\.netrc|keychain|-password\b|secret-tool|cmdkey|\bauth['"`\s,]+token\b|\.key['"`]/i;
+const LOGIN_VARIABLES = /[A-Z]_(?:API_KEY|TOKEN)\b/; // Not input_token and the like, which Usage reads.
 
 const folderOf = (file) => file.split('/')[1];
 const toolOf = (file) => /^src\/agents\/([^/]+)\//.exec(file)?.[1];
@@ -57,7 +58,7 @@ function problems(files) {
     }
     const code = withoutComments(text);
     if (NETWORK.test(code)) say('uses the network, which kittmux never does');
-    if (LOGINS.test(code)) say('names where an AI tool keeps its login, which kittmux never reads');
+    if (LOGINS.test(code) || LOGIN_VARIABLES.test(code)) say('names where an AI tool keeps its login, which kittmux never reads');
     graph[file] = [];
     for (const name of importsOf(code)) {
       if (!name) {
@@ -154,7 +155,7 @@ test('each rule of the architecture finds what breaks it', () => {
   finds('src/system/a.js', 'await fetch(url);', /network/);
   for (const text of ['read(home, \'.claude\', \'.credentials.json\')', 'path.join(\'.codex\', \'auth.json\')', '\'oauth_creds.json\'',
     'run(\'security\', [\'find-generic-password\'])', '\'github-copilot/apps.json\'', 'file.endsWith(\'.key\')',
-    '\'application_default_credentials.json\'', 'env.ANTHROPIC_API_KEY', 'env.GITHUB_TOKEN', '[\'auth token\']', '\'.netrc\'']) finds('src/agents/claude/index.js', text, /login/);
+    '\'application_default_credentials.json\'', 'env.ANTHROPIC_API_KEY', 'env.GITHUB_TOKEN', '[\'auth\', \'token\']', '\'.netrc\'']) finds('src/agents/claude/index.js', text, /login/);
   // Code after a comment, on the same line.
   for (const text of ['/* a */ fetch(url);', ' * a */ fetch(url);']) finds('src/system/a.js', text, /network/);
   for (const text of ['/* a */ import \'node:http\';', '/* a */ import http from \'node:http\';']) finds('src/system/a.js', text, /node:http, which isn't allowed/);
@@ -163,6 +164,6 @@ test('each rule of the architecture finds what breaks it', () => {
     'import{x}from"../app/app.js"', 'import {\n  x,\n} from "../app/app.js";', 'await import ("../app/app.js")', 'require (`../app/app.js`)', 'import(\n  \'../app/app.js\',\n)']) {
     finds('src/ui/a.js', text, /src\/ui may only use|can't be checked/);
   }
-  const harmless = '// fetch() and import(x)\nconst a = "loaded from \'settings\'"; // not fetch()\nexport const b = \'x\';\n';
+  const harmless = '// fetch() and import(x)\nconst a = "loaded from \'settings\'"; // not fetch()\nexport const b = \'x\';\nconst c = usage.input_token + usage.output_tokens;\n';
   assert.deepEqual(problems({ ...good, 'src/system/a.js': harmless }), []);
 });
