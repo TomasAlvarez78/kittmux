@@ -300,6 +300,7 @@ test('an AI tool started by hand in a shell gets no status', unix, async () => {
   await sleep(1500);
   assert.doesNotMatch(s.screen(), /working|waiting|done|idle/);
   await s.keys('ask\r');
+  await s.sees(/enter to confirm/);
   await sleep(1500);
   assert.doesNotMatch(s.screen(), /working|waiting|done|idle/);
   await s.keys('\x04');

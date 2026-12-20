@@ -87,8 +87,8 @@ test('the command key pressed twice reaches the program', unix, async () => {
   const { open } = setup();
   const s = open('shell');
   await s.sees(/1 Shell/);
-  await s.keys('cat -v\r');
-  await sleep(200);
+  await s.keys('printf \'go%s\\n\' ne; cat -v\r');
+  await s.sees(/gone/); // cat is running, and gets the keys.
   await s.keys('\x02', '\x02', '\r');
   await s.sees(/\^B/);
   assert.doesNotMatch(s.screen(), /split to the right/);

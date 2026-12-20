@@ -26,7 +26,7 @@ const STARTS_PROGRAMS = ['bin/kittmux.js', 'src/app/update.js', 'src/agents/shar
 const PACKAGES = ['@xterm/addon-unicode11', '@xterm/headless', 'node-pty'];
 const NETWORK = /\b(?:fetch|WebSocket|EventSource|getBuiltinModule)\s*\(/;
 // Where the AI tools keep their logins. kittmux never reads them, so their names never appear in its code.
-const LOGINS = /\.credentials\.json|\bauth\.json|oauth_creds|google_accounts|apps\.json|hosts\.json|keychain|-password\b|\.key['"`]/i;
+const LOGINS = /credentials\.json|\bauth\.json|oauth_creds|google_accounts|apps\.json|hosts\.json|\.netrc|keychain|-password\b|secret-tool|cmdkey|auth token|_API_KEY|_TOKEN\b|\.key['"`]/i;
 
 const folderOf = (file) => file.split('/')[1];
 const toolOf = (file) => /^src\/agents\/([^/]+)\//.exec(file)?.[1];
@@ -153,7 +153,8 @@ test('each rule of the architecture finds what breaks it', () => {
   finds('src/system/a.js', 'import net from \'net\';', /uses net, which isn't allowed/);
   finds('src/system/a.js', 'await fetch(url);', /network/);
   for (const text of ['read(home, \'.claude\', \'.credentials.json\')', 'path.join(\'.codex\', \'auth.json\')', '\'oauth_creds.json\'',
-    'run(\'security\', [\'find-generic-password\'])', '\'github-copilot/apps.json\'', 'file.endsWith(\'.key\')']) finds('src/agents/claude/index.js', text, /login/);
+    'run(\'security\', [\'find-generic-password\'])', '\'github-copilot/apps.json\'', 'file.endsWith(\'.key\')',
+    '\'application_default_credentials.json\'', 'env.ANTHROPIC_API_KEY', 'env.GITHUB_TOKEN', '[\'auth token\']', '\'.netrc\'']) finds('src/agents/claude/index.js', text, /login/);
   // Code after a comment, on the same line.
   for (const text of ['/* a */ fetch(url);', ' * a */ fetch(url);']) finds('src/system/a.js', text, /network/);
   for (const text of ['/* a */ import \'node:http\';', '/* a */ import http from \'node:http\';']) finds('src/system/a.js', text, /node:http, which isn't allowed/);
