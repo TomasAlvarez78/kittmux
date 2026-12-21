@@ -6,6 +6,7 @@ const MAX_READ = 64 * 1024 * 1024; // Of a log never read before.
 /**
  * What was said in a session's conversation, read from its tool's log as it grows:
  * `title` (the tool's own, or '') and `prompts`, [{ text, time, answer }], the oldest first.
+ * `context` is the percent of its context window the last request used, or null.
  * Kept in memory only.
  */
 export class Talk {
@@ -22,6 +23,7 @@ export class Talk {
     this.named = ''; // A title the user gave it in the tool.
     this.prompts = [];
     this.hasAnswers = true;
+    this.context = null;
     this.#size = 0;
     this.#read = 0;
   }
@@ -53,6 +55,11 @@ export class Talk {
     this.#size = added.size;
     this.#read = added.size - added.data.length + end;
     return another || end > 0;
+  }
+
+  /** Keeps how much of the window a request used. What isn't a count leaves the last one. */
+  measure(used, size) {
+    if (used > 0 && size > 0 && Number.isFinite(used) && Number.isFinite(size)) this.context = Math.round((used / size) * 100);
   }
 
   ask(text, time) {

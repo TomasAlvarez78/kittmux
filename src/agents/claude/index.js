@@ -7,7 +7,7 @@ import { claudeDaily, claudeUsage } from './usage.js';
 
 export const claude = {
   id: 'claude', name: 'Claude Code', short: 'Claude', command: 'claude', rules,
-  newline: '\n', talk: claudeTalk,
+  newline: '\n', talk: claudeTalk, context: true,
   start: (id) => ['--session-id', id],
   resume: (id) => ['--resume', id],
   current: claudeCurrent, history: claudeHistory,

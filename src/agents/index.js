@@ -11,6 +11,7 @@ import { copilot } from './copilot/index.js';
  *                         same tool and folder, so "latest conversation" would be ambiguous;
  *                         `exact` means `id` is surely the tool's own id for it
  *   talk(session)         where what was said in a conversation is, and how to read it (see shared/talk.js)
+ *   context               its log also says how much of the context window is used
  *   history()             its recent conversations (see shared/history.js)
  *   current(pid, since, first)  the conversation a running one is in now, or null if it isn't known;
  *                         `first` is the one it was started with

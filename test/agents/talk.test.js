@@ -87,6 +87,47 @@ test('Copilot and Antigravity conversations', (t) => {
   assert.deepEqual(talk.prompts.map((p) => p.text), ['one']);
 });
 
+test('the context used is read from Claude\'s and Copilot\'s logs', (t) => {
+  const home = process.env.CLAUDE_CONFIG_DIR = tempDir();
+  const file = path.join(home, 'projects', '-p', `${id}.jsonl`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const asked = (usage, more) => line({ type: 'assistant', message: { content: [], usage }, ...more });
+  const session = { agent: findAgent('claude'), conversation: id, cwd: '/p' };
+  const talk = new Talk();
+  fs.writeFileSync(file, line({ type: 'user', message: { content: 'hi' } }));
+  talk.refresh(session);
+  assert.equal(talk.context, null); // No answer yet.
+  const read = (text) => {
+    fs.appendFileSync(file, text);
+    talk.refresh(session);
+    return talk.context;
+  };
+  assert.equal(read(asked({ input_tokens: 1000, cache_read_input_tokens: 120_000, cache_creation_input_tokens: 3000, output_tokens: 9 })), 62);
+  assert.equal(read(asked({ input_tokens: 190_000 }, { isSidechain: true })), 62); // A helper's own request.
+  assert.equal(read(asked({ input_tokens: 99_200 })), 50); // No cache counts, and rounded.
+  assert.equal(read(asked({ input_tokens: 'many' }) + asked({ input_tokens: true }) + asked({ input_tokens: null, cache_read_input_tokens: 120_000 }) + asked(undefined)), 50); // What can't be read keeps the last.
+  assert.equal(read(asked({ input_tokens: 300_000 })), 30); // Past 200k, the window is 1M.
+  assert.equal(read(asked({ input_tokens: 20_000 })), 10); // After /clear or a compaction.
+  fs.writeFileSync(file, line({ type: 'user', message: { content: 'again' } }));
+  talk.refresh(session);
+  assert.equal(talk.context, null); // Written again.
+
+  t.mock.method(os, 'homedir', () => home);
+  process.env.COPILOT_HOME = path.join(home, 'copilot');
+  const folder = path.join(home, 'copilot', 'session-state', id);
+  fs.mkdirSync(folder, { recursive: true });
+  const record = (inputTokens, interactionType = 'conversation-agent') => line({ type: 'session.usage_record', data: { usage: { inputTokens, maxPromptTokens: 922_000, interactionType } } });
+  fs.writeFileSync(path.join(folder, 'events.jsonl'), record(820_000) + record(100, 'other'));
+  talk.refresh({ agent: findAgent('copilot'), conversation: id, cwd: '/p' });
+  assert.equal(talk.context, 89);
+
+  fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.gemini', 'antigravity-cli', 'history.jsonl'), line({ conversationId: id, display: 'one', timestamp: 1, workspace: '/p' }));
+  talk.refresh({ agent: findAgent('agy'), conversation: id, cwd: '/p', since: 0, exact: true });
+  assert.equal(talk.context, null);
+  assert.deepEqual(agents.filter((a) => a.context).map((a) => a.id), ['claude', 'copilot']);
+});
+
 test('every tool has a short name', () => {
   for (const a of agents) assert.ok(a.short.length <= 11);
 });

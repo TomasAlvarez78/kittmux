@@ -16,7 +16,7 @@ const copilotWrapped = {
 
 export const copilot = {
   id: 'copilot', name: 'Copilot CLI', short: 'Copilot', command: 'copilot', rules: [...rules, copilotWrapped],
-  newline: '\n', talk: copilotTalk,
+  newline: '\n', talk: copilotTalk, context: true,
   start: (id) => ['--session-id', id],
   resume: (id) => ['--session-id', id],
   current: copilotCurrent, history: copilotHistory,
