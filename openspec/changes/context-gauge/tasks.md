@@ -11,7 +11,7 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 In README.md, under Status, say what the gauge shows, its colours, which tools have it, and that Claude's window is taken as 200k until the conversation passes it. Verify: `npm test` passes. Commit `docs: describe the context gauge in the title row`.
+- [x] 3.1 In README.md, under Status, say what the gauge shows, its colours, which tools have it, and that Claude's window is taken as 200k until the conversation passes it. Verify: `npm test` passes. Commit `docs: describe the context gauge in the title row`.
 
 ## Workflow follow-up
 

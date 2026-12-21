@@ -284,6 +284,12 @@ while you were in another pane. kittmux works this out from what each tool shows
 to a tool can break it until the tool's `rules.js` in `src/agents` is updated. AI tools started by hand inside
 a shell pane don't get a status.
 
+Claude Code and Copilot sessions also show how much of their context window is used, such as `■■■□□ 62%`: one
+square for each fifth, green below 50%, yellow up to 80% and red above. It comes from the tool's own log and goes down
+after `/clear` or a compaction, with the next answer. Claude's log doesn't say how big the window is, so it counts as
+200k tokens until the conversation passes that, and as 1M after. Antigravity and Codex don't record it, so they show
+nothing. In a narrow pane it makes room for the status.
+
 kittmux also shows a desktop notification when a session needs you or finishes, if you're in another window or can't see
 that session. It says only the tool, the workspace and what happened. The terminal shows it, so it needs one that can:
 kitty, Ghostty, WezTerm, iTerm2 or Windows Terminal 1.26. Others use the bell.
