@@ -3,6 +3,7 @@ import { editAction } from '../../terminal/editing-keys.js';
 import { keyName } from '../../terminal/input.js';
 import { Note } from '../note/index.js';
 import { textWidth } from '../render.js';
+import { bold } from '../theme.js';
 import { Agents } from './agents.js';
 import { Files } from './files.js';
 import { Plan } from './plan.js';
@@ -270,8 +271,11 @@ export class Panel {
   draw(grid, t, { x, y, w, h }, edge) {
     grid.fill(x, y, w, h, t.text);
     grid.area(x, y, w, h, { type: 'panel' });
+    const fancy = this.settings.get('style') === 'fancy';
+    // In the Fancy style each tab has its colour, and the focused panel takes the open one's.
+    const colour = fancy ? t.tabs[this.tab] : t.accent;
     if (edge) {
-      for (let r = y; r < y + h; r++) grid.set(x, r, '│', this.focused ? t.accent : t.border);
+      for (let r = y; r < y + h; r++) grid.set(x, r, '│', this.focused ? colour : t.border);
       grid.area(x, y, 1, h, { type: 'panelEdge' });
     }
     if (w < 8) return; // Too narrow for anything.
@@ -283,7 +287,7 @@ export class Panel {
       const on = tab === this.tab;
       if (at + textWidth(name) > end - 2) break;
       if (on) open = { at, width: textWidth(name) };
-      grid.text(at, y, name, on ? `${t.strongAccent};4` : t.dim);
+      grid.text(at, y, name, on ? `${bold(colour)};4` : fancy ? t.tabs[tab] : t.dim);
       grid.area(at - 1, y, textWidth(name) + 2, 1, { type: 'panel', tab });
       at += textWidth(name) + 2;
     }
@@ -303,22 +307,21 @@ export class Panel {
     } else if (writing) rows = total - 1;
     if (rows) this.#drawNote(grid, t, { x: inner.x, y: y + h - 1 - rows, w: inner.w, h: rows }, total, writing);
     const viewRows = rows ? total - rows - 2 : inner.h;
-    const fancy = this.settings.get('style') === 'fancy';
     if (viewRows > 0) this.view?.draw(grid, t, { ...inner, h: viewRows }, this.focused && !writing, fancy);
     const hintEnd = grid.text(inner.x + (fancy ? 2 : 0), y + h - 1, (writing ? note : this.view)?.hint ?? '', t.dim, inner.w - (fancy ? 3 : 0));
-    if (fancy) this.#drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine: rows ? y + h - 2 - rows : null });
+    if (fancy) this.#drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine: rows ? y + h - 2 - rows : null, colour });
   }
 
   /**
    * The Fancy style: the panel as a box, with a line under the tabs that is thick under the open one, the to-do as a
    * second box below, and the hint on the bottom edge. Only the free columns beside the content are used.
    */
-  #drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine }) {
+  #drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine, colour }) {
     const [left, right, bottom] = [x + 1, x + w - 1, y + h - 1];
     if (h < 4 || right - left < 4) return;
-    const border = this.focused ? t.accent : t.border;
+    const border = this.focused ? colour : t.border;
     grid.text(left, y + 1, `╭${'─'.repeat(right - left - 1)}╮`, border);
-    if (open) grid.text(open.at, y + 1, '━'.repeat(open.width), t.strongAccent);
+    if (open) grid.text(open.at, y + 1, '━'.repeat(open.width), bold(colour));
     for (let r = y + 2; r < bottom; r++) {
       grid.set(left, r, r === noteLine ? '├' : '│', border);
       grid.set(right, r, r === noteLine ? '┤' : '│', border);

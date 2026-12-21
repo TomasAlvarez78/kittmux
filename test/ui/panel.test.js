@@ -6,7 +6,7 @@ import { dayOf } from '../../src/agents/shared/daily.js';
 import { Panel } from '../../src/ui/panel/index.js';
 import { Grid, textWidth } from '../../src/ui/render.js';
 import { Settings } from '../../src/system/settings.js';
-import { createTheme } from '../../src/ui/theme.js';
+import { bold, createTheme } from '../../src/ui/theme.js';
 import { parseClaude } from '../../src/agents/claude/usage.js';
 import { tempDir } from '../helpers/temp.js';
 
@@ -91,6 +91,47 @@ test('in the Fancy style, each file in Files has a tag for its kind', () => {
   const plain = drawn('terminal').rows.join('\n');
   assert.match(plain, / {2}code\.js/);
   assert.doesNotMatch(plain, /js code\.js|·· LICENSE/);
+  panel.close();
+});
+
+test('in the Fancy style, each tab has its colour, and the focused panel takes the open one\'s', () => {
+  const panel = make({ 'a.md': '# T' });
+  panel.settings.values.note = false;
+  panel.settings.values.style = 'fancy';
+  const drawn = (theme) => {
+    const t = createTheme(theme).main;
+    const grid = new Grid(62, 12);
+    panel.draw(grid, t, { x: 1, y: 0, w: 60, h: 12 }, true);
+    const rows = Array.from({ length: 12 }, (_, y) => grid.chars.slice(y * 62, (y + 1) * 62).join(''));
+    const style = (x, y) => grid.styles[y * 62 + x];
+    const at = (text) => ({ x: rows[0].indexOf(text), style: style(rows[0].indexOf(text), 0) });
+    return { t, rows, style, at };
+  };
+  for (const theme of ['terminal', 'nord']) {
+    for (const tab of ['files', 'plan']) {
+      panel.show(tab);
+      for (const focused of [true, false]) {
+        panel.focused = focused;
+        const { t, rows, style, at } = drawn(theme);
+        const colour = t.tabs[tab];
+        assert.notEqual(colour, t.accent);
+        for (const [other, name] of [['files', 'Files'], ['plan', 'Plan'], ['prompts', 'Prompts'], ['agents', 'Agents'], ['usage', 'Usage']]) {
+          const want = other === tab ? `${bold(t.tabs[other])};4` : t.tabs[other];
+          assert.equal(at(name).style, want, `${theme} ${tab} ${name}`);
+        }
+        // The thick line under the open tab, the box and the panel's edge.
+        const under = rows[1].indexOf('━');
+        assert.equal(style(under, 1), bold(colour), `${theme} ${tab}`);
+        assert.equal(style(2, 1), focused ? colour : t.border, `${theme} ${tab} box`);
+        assert.equal(style(1, 5), focused ? colour : t.border, `${theme} ${tab} edge`);
+      }
+    }
+  }
+  panel.settings.values.style = 'plain';
+  panel.show('files');
+  const { t, at } = drawn('terminal');
+  assert.equal(at('Files').style, `${t.strongAccent};4`);
+  assert.equal(at('Plan').style, t.dim);
   panel.close();
 });
 

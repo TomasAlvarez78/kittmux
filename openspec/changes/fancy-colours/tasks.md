@@ -2,7 +2,7 @@
 
 ## 1. Tab colours in the side panel
 
-- [ ] 1.1 Tab colours.
+- [x] 1.1 Tab colours.
   - Code:
     - in `src/ui/theme.js`, add `tabs` to `fancy()`: Files orange, Plan purple, Prompts green, Agents blue, Usage teal;
     - in `src/ui/panel/index.js`, in Fancy, draw each tab name in its colour and the open one in bold and underlined;
