@@ -38,7 +38,7 @@ export class Renderer {
 
   /** Takes the colours from the settings. */
   setTheme() {
-    this.#theme = createTheme(this.settings.get('theme'), this.settings.get('accent'));
+    this.#theme = createTheme(this.settings.get('theme'), this.settings.get('accent'), this.settings.fancyColours());
   }
 
   /** Shows a message in the last row for a while. */
@@ -172,8 +172,10 @@ export class Renderer {
     // In the Fancy style, each tool has its colour, and so has the focused pane's box. A shell's colour is a quiet one,
     // so a focused shell takes the accent.
     const tool = fancy && t.tools[pane.agent?.id ?? 'shell'];
-    const [line, nameStyle] = !tool ? [on ? t.accent : t.border, on ? t.strongAccent : t.text]
+    const [own, nameStyle] = !tool ? [on ? t.accent : t.border, on ? t.strongAccent : t.text]
       : !on ? [t.border, tool] : pane.agent ? [tool, `1;${tool}`] : [t.accent, t.strongAccent];
+    // A colour chosen for the focused pane takes the place of its tool's, on the box only.
+    const line = fancy && on && t.selected ? t.selected : own;
     for (let x = rect.x; x < rect.x + rect.w; x++) grid.set(x, rect.y, '─', line);
     if (fancy) this.#drawBox(grid, rect, line);
     let x = grid.text(rect.x + edge, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, nameStyle, Math.max(0, rect.w - 2 * edge));

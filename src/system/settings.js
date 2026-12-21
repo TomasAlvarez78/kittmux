@@ -6,6 +6,13 @@ const number = (value, min, max) => ({ type: 'number', default: value, min, max 
 const file = (command) => ({ type: 'file', default: '', command });
 const choice = (...options) => ({ type: 'choice', default: options[0][0], options });
 
+/** The section of the Fancy colours, which Settings show in a submenu of their own. */
+export const FANCY_COLOURS = 'Fancy colours';
+const colour = (label) => ({
+  section: FANCY_COLOURS, label,
+  ...choice(['auto', 'From the style'], ['blue', 'Blue'], ['purple', 'Purple'], ['green', 'Green'], ['orange', 'Orange'], ['pink', 'Pink'], ['teal', 'Teal']),
+});
+
 /** Every setting, its default and what it accepts. Choices are [value, label]. */
 export const SETTINGS = {
   mouse: { section: 'Mouse', label: 'Use the mouse', ...bool(true) },
@@ -38,6 +45,16 @@ export const SETTINGS = {
   },
   style: { section: 'Colours', label: 'Style', ...choice(['plain', 'Plain'], ['fancy', 'Fancy: boxes and colours']) },
   kittyMode: { section: 'Colours', label: 'Kitty mode', ...bool(false) },
+  colourWorkspaces: colour('Workspaces'),
+  colourSessions: colour('Sessions'),
+  colourHistory: colour('History'),
+  colourKeys: colour('Keys'),
+  colourFiles: colour('Files'),
+  colourPlan: colour('Plan'),
+  colourPrompts: colour('Prompts'),
+  colourAgents: colour('Agents'),
+  colourUsage: colour('Usage'),
+  colourSelected: colour('Selected session'),
   prefix: {
     section: 'Keys', label: 'Command key',
     ...choice(['\x02', 'Ctrl+B'], ['\x01', 'Ctrl+A'], ['\x07', 'Ctrl+G'], ['\x00', 'Ctrl+Space']),
@@ -102,6 +119,12 @@ export class Settings {
   toolPaths() {
     return Object.fromEntries(Object.entries(SETTINGS).filter(([key, def]) => def.type === 'file' && this.values[key])
       .map(([key, def]) => [def.command, this.values[key]]));
+  }
+
+  /** The colour chosen for each part of the Fancy style, as { workspaces: 'auto', … }. */
+  fancyColours() {
+    return Object.fromEntries(Object.entries(SETTINGS).filter(([, def]) => def.section === FANCY_COLOURS)
+      .map(([key]) => [key.slice('colour'.length).toLowerCase(), this.values[key]]));
   }
 
   /** Moves to the next (1) or previous (-1) value. Numbers stop at their limits. Files have no next. */

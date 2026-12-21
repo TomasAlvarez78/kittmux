@@ -1,11 +1,11 @@
 import { agents } from '../agents/index.js';
-import { SETTINGS } from '../system/settings.js';
+import { FANCY_COLOURS, SETTINGS } from '../system/settings.js';
 import { locateTool, setToolPaths } from '../system/tools.js';
 import { keyName } from '../terminal/input.js';
 import { MOUSE_OFF, MOUSE_ON } from '../terminal/mouse.js';
 import { setKittyMode } from '../ui/cats.js';
 import {
-  Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
+  COLOURS_ROW, Confirm, Help, HistoryList, Picker, SettingsDialog, ToolPath, WorkspaceForm, WorkspaceList,
 } from '../ui/dialogs/index.js';
 import * as layout from './layout.js';
 
@@ -179,6 +179,16 @@ export class Commands {
       onChange: (changed) => this.#settingChanged(changed),
       onKeys: () => this.openHelp(),
       onFile: (file) => this.#askToolPath(file),
+      onColours: () => this.#openColours(),
+    });
+  }
+
+  /** The Fancy colours, in a submenu of Settings. Esc goes back to Settings, on its row. */
+  #openColours() {
+    this.view.dialog = new SettingsDialog(this.settings, {
+      section: FANCY_COLOURS,
+      onChange: (changed) => this.#settingChanged(changed),
+      onBack: () => this.openSettings(COLOURS_ROW),
     });
   }
 
@@ -207,7 +217,7 @@ export class Commands {
     if (key === 'kittyMode') setKittyMode(this.settings.get(key));
     if (key === 'topics') this.workspaces.findTopics();
     if (SETTINGS[key].type === 'file') setToolPaths(this.settings.toolPaths());
-    if (key === 'theme' || key === 'accent') this.renderer.setTheme();
+    if (key === 'theme' || key === 'accent' || SETTINGS[key].section === FANCY_COLOURS) this.renderer.setTheme();
     if (['sidebar', 'sidebarWidth', 'panelWidth', 'style'].includes(key)) this.workspaces.arrange();
     this.renderer.draw();
   }

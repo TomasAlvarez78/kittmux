@@ -1,4 +1,4 @@
-import { SETTINGS } from '../../system/settings.js';
+import { FANCY_COLOURS, SETTINGS } from '../../system/settings.js';
 import { locateTool } from '../../system/tools.js';
 import { version } from '../../system/version.js';
 import { keyName } from '../../terminal/input.js';
@@ -7,27 +7,43 @@ import { bold } from '../theme.js';
 import { box } from './box.js';
 import { showFile } from './tool-path.js';
 
-/** Changes settings. `onChange(key)` runs after each change, `onKeys` opens the key list. */
+/** Where Settings open on the row of the Fancy colours submenu, which is no setting of its own. */
+export const COLOURS_ROW = 'fancyColours';
+
+/**
+ * Changes settings. `onChange(key)` runs after each change, `onKeys` opens the key list, `onColours` the Fancy colours.
+ * With `section`, it is a submenu with only that section's settings, and Esc calls `onBack`.
+ */
 export class SettingsDialog {
-  constructor(settings, { key: start = null, onChange, onKeys, onFile }) {
+  constructor(settings, { key: start = null, onChange, onKeys, onFile, onColours, section = null, onBack }) {
     this.settings = settings;
     this.onChange = onChange;
     this.onKeys = onKeys;
     this.onFile = onFile;
+    this.onColours = onColours;
+    this.section = section;
+    this.onBack = onBack;
     this.rows = [];
-    for (const [key, { section, label, command }] of Object.entries(SETTINGS)) {
-      if (this.rows.findLast((r) => r.heading)?.label !== section) this.rows.push({ heading: true, label: section });
+    for (const [key, { section: of, label, command }] of Object.entries(SETTINGS)) {
+      if (section ? of !== section : of === FANCY_COLOURS) continue;
+      if (!section && this.rows.findLast((r) => r.heading)?.label !== of) this.rows.push({ heading: true, label: of });
       const found = command && locateTool(command);
       this.rows.push({ key, label, value: command && (found ? showFile(found.file) : 'Not found') });
+      if (key === 'style') this.rows.push({ label: FANCY_COLOURS, colours: true });
     }
-    this.rows.push({ label: 'See all keys' });
-    this.index = Math.max(1, this.rows.findIndex((r) => r.key && r.key === start));
+    if (!section) this.rows.push({ label: 'See all keys' });
+    const at = this.rows.findIndex((r) => (start === COLOURS_ROW ? r.colours : r.key && r.key === start));
+    this.index = Math.max(section ? 0 : 1, at);
   }
 
   input(token) {
     if (token.type !== 'key') return false;
     const key = keyName(token.raw);
-    if (['esc', 'q', 'ctrl+c'].includes(key)) return true;
+    if (['esc', 'q', 'ctrl+c'].includes(key)) {
+      if (!this.onBack || key === 'ctrl+c') return true;
+      this.onBack();
+      return false;
+    }
     if (key === 'up' || key === 'k') this.#move(-1);
     else if (key === 'down' || key === 'j') this.#move(1);
     else if (key === 'left' || key === 'h') this.#change(-1);
@@ -48,9 +64,9 @@ export class SettingsDialog {
   }
 
   #change(by) {
-    const { key } = this.rows[this.index];
+    const { key, colours } = this.rows[this.index];
     if (!key) {
-      if (by > 0) this.onKeys();
+      if (by > 0) (colours ? this.onColours : this.onKeys)();
       return;
     }
     if (SETTINGS[key].type === 'file') {
@@ -62,7 +78,7 @@ export class SettingsDialog {
   }
 
   draw(grid, t) {
-    const { x, y, w, h } = box(grid, t, 'Settings', 58, this.rows.length + 4);
+    const { x, y, w, h } = box(grid, t, this.section ?? 'Settings', 58, this.rows.length + 4);
     const about = ` kittmux ${version} `;
     if (h > 0 && w >= about.length) grid.text(x + w - about.length, y + h, about, t.dim);
     const hint = h >= 4; // A tiny window has room for settings only.
@@ -92,6 +108,6 @@ export class SettingsDialog {
         grid.area(valueAt, line, 2, 1, { type: 'dialog', value: { index, by: -1 } });
       }
     });
-    if (hint) grid.text(x, y + h - 1, '↑↓ to move · ←→ or click to change · Esc to close', t.dim, w);
+    if (hint) grid.text(x, y + h - 1, `↑↓ to move · ←→ or click to change · Esc to ${this.onBack ? 'go back' : 'close'}`, t.dim, w);
   }
 }

@@ -53,7 +53,7 @@
 
 ## 3. The Fancy colours submenu
 
-- [ ] 3.1 Colour settings and the submenu.
+- [x] 3.1 Colour settings and the submenu.
   - Code:
     - in `src/system/settings.js`:
       - add the ten `colour…` settings in a "Fancy colours" section, each a choice of `auto` ("From the style") and

@@ -36,6 +36,45 @@ test('settings show the version on the bottom edge, when it fits', () => {
   assert.match(draw(14, 10).at(-1), /^╰─+╯$/);
 });
 
+test('Settings open the Fancy colours in a submenu of their own', () => {
+  const settings = new Settings({ dir: '/nowhere', write() {} });
+  const calls = [];
+  const lines = (dialog, cols, rows) => {
+    const grid = new Grid(cols, rows);
+    dialog.draw(grid, createTheme('terminal').dialog);
+    return Array.from({ length: rows }, (_, y) => grid.chars.slice(y * cols, (y + 1) * cols).join(''));
+  };
+  // Settings have a row for the submenu under Style, and none of its settings.
+  const main = new SettingsDialog(settings, { onChange() {}, onKeys() {}, onColours: () => calls.push('colours') });
+  const labels = main.rows.map((r) => r.label);
+  assert.equal(labels[labels.indexOf('Style') + 1], 'Fancy colours');
+  assert.ok(!main.rows.some((r) => r.key?.startsWith('colour')));
+  while (main.rows[main.index].label !== 'Fancy colours') main.input(key('j'));
+  assert.ok(lines(main, 60, 40).some((r) => /❯ Fancy colours +› │/.test(r)));
+  main.input(key('\r'));
+  assert.deepEqual(calls, ['colours']);
+  // Coming back opens Settings on that row.
+  const back = new SettingsDialog(settings, { key: 'fancyColours', onChange() {}, onKeys() {} });
+  assert.equal(back.rows[back.index].label, 'Fancy colours');
+  // The submenu: only the parts, starting on the first, under its own title.
+  const sub = new SettingsDialog(settings, { section: 'Fancy colours', onChange: (k) => calls.push(k), onBack: () => calls.push('back') });
+  assert.deepEqual(sub.rows.map((r) => r.label), ['Workspaces', 'Sessions', 'History', 'Keys', 'Files', 'Plan', 'Prompts', 'Agents', 'Usage', 'Selected session']);
+  const drawn = lines(sub, 60, 20).join('\n');
+  assert.match(drawn, /─ Fancy colours ─/);
+  assert.match(drawn, /❯ Workspaces +‹ From the style ›/);
+  assert.doesNotMatch(drawn, /Waiting|Done|See all keys|Theme/);
+  assert.match(drawn, /Esc to go back/);
+  sub.input(key('l'));
+  assert.equal(settings.get('colourWorkspaces'), 'blue');
+  assert.deepEqual(calls.slice(1), ['colourWorkspaces']);
+  // Esc goes back instead of closing.
+  assert.equal(sub.input(key('\x1b')), false);
+  assert.equal(calls.at(-1), 'back');
+  // Ctrl+C closes it, as it does every dialog.
+  assert.equal(sub.input(key('\x03')), true);
+  for (const r of lines(sub, 22, 20).filter((l) => l.includes('‹'))) assert.match(r, /^│.*│$/);
+});
+
 test('the selected setting is visible even in a tiny window', () => {
   for (let h = 3; h < 24; h++) {
     const rows = draw(60, h, (s, d) => { while (d.rows[d.index].key !== 'theme') d.input(key('j')); });

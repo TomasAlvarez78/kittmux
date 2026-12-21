@@ -96,6 +96,51 @@ test('changing the style resizes the sessions', unix, async () => {
   await s.quits();
 });
 
+test('a Fancy colour applies at once and survives a restart', unix, async () => {
+  const { dir, open } = setup();
+  const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'settings.json'), 'utf8'));
+  // The Terminal theme uses the terminal's own colours: 2 is green, 5 magenta, 6 cyan.
+  const fg = (s, [x, y]) => s.term.buffer.active.getLine(y - 1).getCell(x - 1).getFgColor();
+  let s = open('shell');
+  await s.sees(/1 Shell/);
+  await s.keys('\x02', 'f');
+  await s.sees(/Files/);
+  await s.keys('\x1b');
+  await s.click('⚙ Settings');
+  await s.choose('Style');
+  await s.keys('l');
+  await s.choose('Fancy colours');
+  await s.keys('\r');
+  await s.sees(/─ Fancy colours ─/);
+  const pick = async (label, steps) => {
+    await s.choose(label);
+    await s.keys(...'l'.repeat(steps));
+  };
+  await pick('Workspaces', 3); // Green.
+  await pick('Files', 6); // Teal.
+  await pick('Selected session', 2); // Purple.
+  await s.sees(/❯ Selected session +‹ Purple ›/);
+  await s.keys('\x1b');
+  await s.sees(/❯ Fancy colours/);
+  await s.keys('\x1b');
+  await s.sees(/╭ 1 Shell/);
+  assert.deepEqual([saved().colourWorkspaces, saved().colourFiles, saved().colourSelected], ['green', 'teal', 'purple']);
+  const check = async () => {
+    await s.sees(/╭─ WORKSPACES/);
+    assert.equal(fg(s, [1, 1]), 2);
+    assert.equal(fg(s, s.at('Files')), 6);
+    assert.equal(fg(s, s.at('╭ 1 Shell')), 5);
+  };
+  await check();
+  await s.quits();
+
+  s = open();
+  await s.sees(/1 Shell/);
+  await sleep(100);
+  await check();
+  await s.quits();
+});
+
 test('settings apply at once and survive a restart', unix, async () => {
   const { dir, open } = setup();
   const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'settings.json'), 'utf8'));

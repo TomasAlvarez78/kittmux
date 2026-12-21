@@ -27,19 +27,33 @@ const TERMINAL_ACCENTS = { theme: 34, blue: 34, purple: 35, green: 32, orange: 3
 
 /**
  * The colours of the Fancy style: one for each part of the sidebar, each tab of the side panel, each AI tool, and each
- * kind of file in the Files tab. `color(name)` gives an accent of the theme. Purple and pink are the same in some
- * themes, so only purple is used.
+ * kind of file in the Files tab. `color(name)` gives an accent of the theme. `colours` holds what the user chose in the
+ * Fancy colours submenu, by part; the others keep their own. Purple and pink are the same in some themes, so the
+ * style's own colours never use pink.
  */
-const fancy = (color, waiting, done, dim) => ({
-  sections: { workspaces: color('blue'), sessions: color('purple'), history: color('teal'), waiting, done, keys: color('orange') },
-  tabs: { files: color('orange'), plan: color('purple'), prompts: color('green'), agents: color('blue'), usage: color('teal') },
-  tools: { claude: color('orange'), copilot: color('blue'), agy: color('green'), codex: color('purple'), shell: dim },
-  // The tags before files in the Files tab. There are more kinds than accents, so some share one.
-  files: {
-    js: color('orange'), ts: color('blue'), json: color('teal'), md: color('purple'), py: color('green'),
-    yaml: color('teal'), sh: color('green'), html: color('orange'), css: color('blue'), image: color('purple'), other: dim,
-  },
-});
+const fancy = (color, waiting, done, dim, colours) => {
+  const chosen = (part) => colours[part] && colours[part] !== 'auto' && colours[part];
+  const pick = (part, own) => color(chosen(part) || own);
+  return {
+    sections: {
+      workspaces: pick('workspaces', 'blue'), sessions: pick('sessions', 'purple'), history: pick('history', 'teal'),
+      waiting, done, keys: pick('keys', 'orange'),
+    },
+    tabs: {
+      files: pick('files', 'orange'), plan: pick('plan', 'purple'), prompts: pick('prompts', 'green'),
+      agents: pick('agents', 'blue'), usage: pick('usage', 'teal'),
+    },
+    // The focused pane's box, or '' for its tool's colour.
+    selected: chosen('selected') ? color(chosen('selected')) : '',
+    tools: { claude: color('orange'), copilot: color('blue'), agy: color('green'), codex: color('purple'), shell: dim },
+    // The tags before files in the Files tab. There are more kinds than accents, so some share one.
+    files: {
+      js: color('orange'), ts: color('blue'), json: color('teal'), md: color('purple'), py: color('green'),
+      yaml: color('teal'), sh: color('green'), html: color('orange'), css: color('blue'), image: color('purple'),
+      other: dim,
+    },
+  };
+};
 
 /** The last row while it shows a mode: every style is the same one. */
 const barOf = (area, style) => Object.fromEntries(Object.entries(area).filter(([, v]) => typeof v === 'string').map(([k]) => [k, style]));
@@ -56,10 +70,11 @@ const mix = (from, to, part) => `#${[1, 3, 5].map((i) => {
 }).join('')}`;
 
 /**
- * Returns the styles for each part of the window: { main, sidebar, dialog, bar, terminal }.
+ * Returns the styles for each part of the window: { main, sidebar, dialog, bar, terminal }. `colours` are the Fancy
+ * colours chosen by part, as `Settings.fancyColours()` gives them.
  * Styles are SGR parameters. `terminal` has only text, dim and error.
  */
-export function createTheme(name, accent = 'theme') {
+export function createTheme(name, accent = 'theme', colours = {}) {
   const p = PALETTES[name];
   if (!p) {
     const a = TERMINAL_ACCENTS[accent];
@@ -67,7 +82,7 @@ export function createTheme(name, accent = 'theme') {
       text: '', strong: '1', dim: '2', border: '2', accent: `${a}`, strongAccent: `1;${a}`,
       working: '33', waiting: '1;31', done: '1;32', error: '31', note: '33',
       shades: [22, 28, 34, 40].map((n) => `38;5;${n}`), // From a quiet day to a busy one.
-      ...fancy((name) => `${TERMINAL_ACCENTS[name]}`, '1;31', '1;32', '2'),
+      ...fancy((name) => `${TERMINAL_ACCENTS[name]}`, '1;31', '1;32', '2', colours),
     };
     const bar = barOf(area, '7');
     return { main: area, sidebar: area, dialog: area, bar, terminal };
@@ -79,7 +94,7 @@ export function createTheme(name, accent = 'theme') {
       text: fg(p.text), strong: fg(p.text, '1;'), dim: fg(p.dim), border: fg(p.border), accent: fg(a), strongAccent: fg(a, '1;'),
       working: fg(p.working), waiting: fg(p.waiting, '1;'), done: fg(p.done, '1;'), error: fg(p.waiting), note: fg(p.working),
       shades: [0.35, 0.55, 0.77, 1].map((part) => fg(mix(bg, p.done, part))),
-      ...fancy((name) => fg(p.accents[name]), fg(p.waiting, '1;'), fg(p.done, '1;'), fg(p.dim)),
+      ...fancy((name) => fg(p.accents[name]), fg(p.waiting, '1;'), fg(p.done, '1;'), fg(p.dim), colours),
     };
   };
   const main = build(p.main);

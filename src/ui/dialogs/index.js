@@ -4,6 +4,6 @@ export { FolderField } from './folder-field.js';
 export { HistoryList } from './history.js';
 export { Help, drawKeyMenu } from './keys.js';
 export { Picker } from './picker.js';
-export { SettingsDialog } from './settings.js';
+export { COLOURS_ROW, SettingsDialog } from './settings.js';
 export { ToolPath } from './tool-path.js';
 export { WorkspaceForm, WorkspaceList } from './workspaces.js';
