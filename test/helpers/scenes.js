@@ -77,7 +77,10 @@ SCENES.push(['wide sidebar, two columns of keys', { cols: 110, rows: 32, setting
 SCENES.push(['writing in the to-do', { cols: 120, rows: 32, settings: { theme: 'catppuccin-mocha' }, panel: 'files', inNote: true }]);
 SCENES.push(['resize mode', { cols: 90, rows: 26 }, ({ view }) => { view.mode = 'resize'; }]);
 
-/** Draws a scene: { text, ansi, hits }. `ansi` is the hash of all that was sent; `hits`, what a click finds. */
+/**
+ * Draws a scene: { text, ansi, hits, fg }. `ansi` is the hash of all that was sent; `hits`, what a click finds; `fg`,
+ * each cell's text colour as a number.
+ */
 export async function drawScene([, options, prepare = () => {}]) {
   const scene = setup(options);
   let ansi = '';
@@ -94,6 +97,7 @@ export async function drawScene([, options, prepare = () => {}]) {
   const term = new xterm.Terminal({ cols, rows, allowProposedApi: true });
   await new Promise((resolve) => { term.write(ansi, resolve); });
   const text = Array.from({ length: rows }, (_, y) => term.buffer.active.getLine(y).translateToString(true));
+  const fg = Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (_, x) => term.buffer.active.getLine(y).getCell(x).getFgColor()));
   term.dispose();
   // A target's plain values, also those of small objects in it, such as { index, by }. Sessions and workspaces are left out.
   const plain = (v) => ['string', 'number', 'boolean'].includes(typeof v);
@@ -113,5 +117,5 @@ export async function drawScene([, options, prepare = () => {}]) {
     }
     hits.push(row);
   }
-  return { text, ansi: crypto.createHash('sha256').update(ansi).digest('hex'), hits };
+  return { text, ansi: crypto.createHash('sha256').update(ansi).digest('hex'), hits, fg };
 }

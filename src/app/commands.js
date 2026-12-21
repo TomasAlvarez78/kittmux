@@ -208,7 +208,7 @@ export class Commands {
     if (key === 'topics') this.workspaces.findTopics();
     if (SETTINGS[key].type === 'file') setToolPaths(this.settings.toolPaths());
     if (key === 'theme' || key === 'accent') this.renderer.setTheme();
-    if (key === 'sidebar' || key === 'sidebarWidth' || key === 'panelWidth') this.workspaces.arrange();
+    if (['sidebar', 'sidebarWidth', 'panelWidth', 'style'].includes(key)) this.workspaces.arrange();
     this.renderer.draw();
   }
 

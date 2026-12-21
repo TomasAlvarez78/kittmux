@@ -111,7 +111,8 @@ export class Renderer {
     if (ws.zoomed && ws.focused !== null) {
       this.#drawPane(grid, ws.focused, this.placement.area(), order);
     } else {
-      for (const d of dividers) for (let y = d.y; y < d.y + d.h; y++) grid.set(d.x, y, '│', this.#theme.main.border);
+      // In the Fancy style the boxes have their own edges, so the dividers stay empty, still there to be dragged.
+      if (!this.#fancy) for (const d of dividers) for (let y = d.y; y < d.y + d.h; y++) grid.set(d.x, y, '│', this.#theme.main.border);
       for (const [id, rect] of panes) this.#drawPane(grid, id, rect, order);
       for (const handle of handles) {
         if (handle.dir === 'row') grid.area(handle.x, handle.y, 1, handle.h, { type: 'handle', handle });
@@ -164,24 +165,29 @@ export class Renderer {
     const t = this.#theme.main;
     const { icon, style } = STATUS[pane.status];
     const label = meow(STATUS[pane.status].label);
-    const right = rect.x + rect.w;
-    // In the Fancy style, each tool has its colour, and the focused pane a thicker line.
-    const tool = this.#fancy && t.tools[pane.agent?.id ?? 'shell'];
-    // A shell's colour is a quiet one, so a focused shell takes the accent.
-    const [rule, ruleStyle, nameStyle] = !tool ? ['─', on ? t.accent : t.border, on ? t.strongAccent : t.text]
-      : !on ? ['─', t.border, tool] : pane.agent ? ['━', tool, `1;${tool}`] : ['━', t.accent, t.strongAccent];
-    for (let x = rect.x; x < right; x++) grid.set(x, rect.y, rule, ruleStyle);
-    let x = grid.text(rect.x, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, nameStyle, rect.w);
+    // In the Fancy style, each pane is in a box, so the title row sits between its corners.
+    const fancy = this.#fancy;
+    const edge = fancy ? 1 : 0;
+    const right = rect.x + rect.w - edge;
+    // In the Fancy style, each tool has its colour, and so has the focused pane's box. A shell's colour is a quiet one,
+    // so a focused shell takes the accent.
+    const tool = fancy && t.tools[pane.agent?.id ?? 'shell'];
+    const [line, nameStyle] = !tool ? [on ? t.accent : t.border, on ? t.strongAccent : t.text]
+      : !on ? [t.border, tool] : pane.agent ? [tool, `1;${tool}`] : [t.accent, t.strongAccent];
+    for (let x = rect.x; x < rect.x + rect.w; x++) grid.set(x, rect.y, '─', line);
+    if (fancy) this.#drawBox(grid, rect, line);
+    let x = grid.text(rect.x + edge, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, nameStyle, Math.max(0, rect.w - 2 * edge));
     const room = right - x - label.length - 5; // The status is worth more than the topic.
     if (pane.title !== pane.name && room > 8) x = grid.text(x, rect.y, `· ${fit(pane.title, room - 3)} `, on ? t.strong : t.text);
     x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, t[style], Math.max(0, right - x));
     if (pane.scroll) x = grid.text(x, rect.y, `↑${pane.scroll} `, t.note, Math.max(0, right - x));
     if (right - x > 6) grid.text(x, rect.y, `${fit(pane.cwd, right - x - 1, true)} `, t.dim);
 
-    const inner = { x: rect.x, y: rect.y + 1, w: rect.w, h: rect.h - 1 };
+    const inner = this.placement.inside(rect);
     grid.area(rect.x, rect.y, rect.w, 1, { type: 'session', id });
-    if (inner.h < 1) return;
-    grid.area(inner.x, inner.y, inner.w, inner.h, { type: 'pane', pane, inner });
+    if (inner.w < 1 || inner.h < 1) return;
+    // The whole pane below its title, so a click on the box's border focuses it too.
+    grid.area(rect.x, rect.y + 1, rect.w, rect.h - 1, { type: 'pane', pane, inner });
     if (!pane.session) {
       if (!pane.message) return;
       const lines = [pane.message.title, ...pane.message.detail.split('\n'), '', `Enter to start it again · ${this.settings.label('prefix')} x to close`];
@@ -197,6 +203,20 @@ export class Renderer {
       const cx = Math.min(cursorX, inner.w - 1);
       if (cursorY < inner.h) grid.cursor = { x: inner.x + cx, y: inner.y + cursorY };
     }
+  }
+
+  /** The Fancy style's box around a pane: the corners of its title row, its sides and its bottom row. */
+  #drawBox(grid, { x, y, w, h }, style) {
+    if (w < 2) return;
+    const right = x + w - 1;
+    grid.set(x, y, '╭', style);
+    grid.set(right, y, '╮', style);
+    if (h < 2) return;
+    for (let r = y + 1; r < y + h - 1; r++) {
+      grid.set(x, r, '│', style);
+      grid.set(right, r, '│', style);
+    }
+    grid.text(x, y + h - 1, `╰${'─'.repeat(w - 2)}╯`, style);
   }
 
   #drawFooter(grid, y) {

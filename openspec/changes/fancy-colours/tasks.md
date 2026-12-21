@@ -19,7 +19,7 @@
 
 ## 2. A box around every pane
 
-- [ ] 2.1 Pane boxes.
+- [x] 2.1 Pane boxes.
   - Code:
     - in `src/app/placement.js`, add `inside(rect)`: the Plain area as today, and in Fancy one column in from each
       side and one row up from the bottom, with no lower limit; make `inner()` use it and keep its lower limits for

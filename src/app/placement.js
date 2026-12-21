@@ -59,9 +59,17 @@ export class Placement {
     return layout.place(ws.tree, this.area());
   }
 
-  /** The part of a pane below its title row. */
+  /**
+   * Where a session is drawn in a pane's rectangle: below its title row, and in the Fancy style also inside its box.
+   * It can be empty in a tiny pane.
+   */
+  inside({ x, y, w, h }) {
+    return this.settings.get('style') === 'fancy' ? { x: x + 1, y: y + 1, w: w - 2, h: h - 2 } : { x, y: y + 1, w, h: h - 1 };
+  }
+
+  /** A session's area in its pane, never smaller than a program can be given. */
   inner(ws, id) {
-    const r = ws.zoomed && id === ws.focused ? this.area() : this.place(ws).panes.get(id);
-    return { x: r.x, y: r.y + 1, w: Math.max(2, r.w), h: Math.max(1, r.h - 1) };
+    const { x, y, w, h } = this.inside(ws.zoomed && id === ws.focused ? this.area() : this.place(ws).panes.get(id));
+    return { x, y, w: Math.max(2, w), h: Math.max(1, h) };
   }
 }

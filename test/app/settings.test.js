@@ -75,6 +75,27 @@ test('tools outside PATH are found, and Settings can say where one is', unix, as
   await s.quits();
 });
 
+test('changing the style resizes the sessions', unix, async () => {
+  const { open } = setup();
+  const s = open('shell');
+  await s.sees(/1 Shell/);
+  const size = async (mark) => {
+    await s.keys(...`echo ${mark} $(stty size)`, '\r');
+    const said = new RegExp(`${mark} (\\d+) (\\d+)`);
+    await s.sees(said);
+    const [, rows, cols] = said.exec(s.screen()).map(Number);
+    return { rows, cols };
+  };
+  const plain = await size('plain');
+  await s.click('⚙ Settings');
+  await s.choose('Style');
+  await s.keys('l', '\x1b');
+  await s.sees(/╭ 1 Shell/);
+  // The box takes a column on each side and the bottom row.
+  assert.deepEqual(await size('fancy'), { rows: plain.rows - 1, cols: plain.cols - 2 });
+  await s.quits();
+});
+
 test('settings apply at once and survive a restart', unix, async () => {
   const { dir, open } = setup();
   const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'settings.json'), 'utf8'));
