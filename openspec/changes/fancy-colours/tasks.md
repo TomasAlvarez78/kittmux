@@ -81,7 +81,7 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 README.
+- [x] 4.1 README.
   - Content:
     - where README describes the Fancy style, say that each panel tab has its colour and every pane is in a box, the
       focused one in colour, and that this takes 2 columns and 1 row per pane;

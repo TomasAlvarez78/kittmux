@@ -192,7 +192,7 @@ to set the clipboard (OSC 52), such as kitty, Ghostty or Windows Terminal. macOS
 ## Settings
 
 Click **⚙ Settings** or press Ctrl+B then `s`: mouse, sidebar, side panel, alerts, where the AI tools are, theme (Terminal, Catppuccin Mocha,
-Tokyo Night, Gruvbox, Nord), accent colour, style (Plain, or Fancy with boxes) and the command key. Themes colour kittmux's own parts, not the programs
+Tokyo Night, Gruvbox, Nord), accent colour, style (Plain, or Fancy with boxes, and its colours) and the command key. Themes colour kittmux's own parts, not the programs
 inside it. Settings are kept in `settings.json`, in the folder listed under Security.
 The bottom edge of the window shows the version that's running.
 
@@ -209,6 +209,7 @@ Choose them in Settings, under **Colours**, or edit `settings.json` while kittmu
 | `theme` | `terminal` (your terminal's own colours), `catppuccin-mocha`, `tokyo-night`, `gruvbox`, `nord` |
 | `accent` | `theme` (the one that goes with it), `blue`, `purple`, `green`, `orange`, `pink`, `teal` |
 | `style` | `plain`, or `fancy` for boxes and colours |
+| `colourWorkspaces`, `colourSessions`, `colourHistory`, `colourKeys`, `colourFiles`, `colourPlan`, `colourPrompts`, `colourAgents`, `colourUsage`, `colourSelected` | `auto` (the Fancy style's own), `blue`, `purple`, `green`, `orange`, `pink`, `teal` |
 
 Keep any other lines the file has. A value that isn't in the table is ignored. The space around kittmux is your
 terminal's, so give it the same background: for Windows Terminal, see
@@ -245,9 +246,19 @@ from those that are done:
 ╰──────────────────────╯
 ```
 
-Each pane's title takes the colour of its AI tool, with a thicker line on the one you're in. The side panel and the
-to-do get boxes, each file in the Files tab gets a tag for its kind, and the last row counts the sessions waiting,
-done and working. Nothing moves. Where there isn't room for the boxes, that part is drawn as in the Plain style.
+Each pane is in a box too: grey, and the one you're in takes the colour of its AI tool, or the accent for a shell.
+The box takes a column on each side and a row at the bottom, so a session is a little smaller than in the Plain
+style. Every pane has one, so a session keeps its size when you move between them. Each pane's title takes the
+colour of its AI tool.
+
+The side panel and the to-do get boxes, each tab of the panel has its colour, and the panel's box takes the open
+tab's while you're in it. Each file in the Files tab gets a tag for its kind, and the last row counts the sessions
+waiting, done and working. Where there isn't room for the sidebar's boxes, it's drawn as in the Plain style.
+
+**Fancy colours ›**, under Style in Settings, chooses the colour of each sidebar part (Workspaces, Sessions,
+History, Keys), each panel tab and the box of the pane you're in, from the theme's accents. Each starts as **From the
+style**, the colour above. Waiting and Done keep theirs: red needs you, green has finished. Esc goes back to
+Settings.
 
 ### Kitty mode
 
