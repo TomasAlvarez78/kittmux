@@ -122,3 +122,19 @@ test('the Fancy side panel keeps its box whole at any width', { skip }, async ()
     assert.equal(panel.at(-1).at(-1), '╯', where);
   }
 });
+
+test('in the Fancy style, the context gauge stays inside the pane\'s box', { skip }, async () => {
+  const used = ({ workspaces }) => {
+    const [claude, copilot] = workspaces.active.order.map((id) => workspaces.active.panes.get(id));
+    claude.context = 62;
+    copilot.context = 89;
+  };
+  const { text } = await fancy(120, 12, {}, used);
+  assert.match(text[0], /╭ 1 Claude Code ● working ■■■□□ 62% .*╮ ╭ 2 Copilot CLI ▲ waiting for you ■■■■□ 89% ─*╮$/);
+  // Just room for it before the corner, and then one column short, where it would cover the corner.
+  assert.match((await fancy(116, 12, {}, used)).text[0], /╭ 2 Copilot CLI ▲ waiting for you ■■■■□ 89% ╮$/);
+  assert.match((await fancy(115, 12, {}, used)).text[0], /╭ 2 Copilot CLI ▲ waiting for you [^■□]*╮$/);
+  // Narrower, the gauge gives way and the box keeps its corner.
+  const narrow = await fancy(60, 12, {}, used);
+  assert.match(narrow.text[0], /^╭ 1 Claude Code ● working ─+╮ ╭ 2 Copilot CLI ▲ waiting f…╮$/);
+});

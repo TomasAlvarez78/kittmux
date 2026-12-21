@@ -36,4 +36,4 @@ runs, also with automatic names off. Sessions whose logs don't give it SHALL sho
 - **WHEN** a pane is too narrow for the name, the status and the gauge
 - **THEN** the gauge is left out and the status is still shown
 
-Tested by: `test/agents/talk.test.js` "the context used is read from Claude's and Copilot's logs"; `test/ui/gauge.test.js` "the gauge fills a square for each fifth, in the colour of how full it is"; `test/app/sessions.test.js` "a session's title row shows how much of its context is used"
+Tested by: `test/agents/talk.test.js` "the context used is read from Claude's and Copilot's logs"; `test/ui/gauge.test.js` "the gauge fills a square for each fifth, in the colour of how full it is"; `test/app/sessions.test.js` "a session's title row shows how much of its context is used"; `test/ui/fancy.test.js` "in the Fancy style, the context gauge stays inside the pane's box"
