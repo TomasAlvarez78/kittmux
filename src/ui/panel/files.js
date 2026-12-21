@@ -3,6 +3,14 @@ import { listFolder, readText, showFolder, stampOf } from '../../system/files.js
 import { fit } from '../render.js';
 import { Viewer, drawProgress } from '../viewer.js';
 
+// The tag before a file in the Fancy style, by extension: [kind, tag]. The kind names its colour in the theme.
+const KINDS = Object.fromEntries([
+  ['js', 'js', 'js jsx mjs cjs'], ['ts', 'ts', 'ts tsx'], ['json', '{}', 'json'], ['md', 'md', 'md markdown mdx'],
+  ['py', 'py', 'py'], ['yaml', 'ym', 'yaml yml'], ['sh', 'sh', 'sh bash zsh'], ['html', '<>', 'html htm'],
+  ['css', 'cs', 'css'], ['image', 'im', 'png jpg jpeg gif svg webp'],
+].flatMap(([kind, tag, extensions]) => extensions.split(' ').map((e) => [`.${e}`, [kind, tag]])));
+const OTHER = ['other', '··'];
+
 /** The files below one folder: a tree, or one open file. */
 export class Files {
   #folders = new Map(); // Open folders: path -> { stamp, listing }.
@@ -122,7 +130,7 @@ export class Files {
     return `Enter open · . ${this.hidden ? 'hide' : 'show'} hidden · Esc session`;
   }
 
-  draw(grid, t, { x, y, w, h }, focused) {
+  draw(grid, t, { x, y, w, h }, focused, fancy) {
     if (this.file) {
       const name = path.relative(this.root, this.file);
       const at = grid.text(x, y, '‹ ', t.accent, w);
@@ -148,10 +156,15 @@ export class Files {
     this.rows.slice(this.first, this.first + h - 1).forEach((row, i) => {
       const at = this.first + i;
       const on = at === this.index && focused;
-      const mark = row.isFolder ? (row.open ? '▾ ' : '▸ ') : '  ';
+      const [kind, tag] = row.isFolder ? [] : KINDS[path.extname(row.name).toLowerCase()] ?? OTHER;
+      let mark = row.isFolder ? (row.open ? '▾ ' : '▸ ') : '  ';
+      // In the Fancy style, a 3-column mark: the tag of a file, and names still line up.
+      if (fancy) mark = row.isFolder ? `${mark} ` : `${tag} `;
       // Deep rows keep room for some of their name.
       const indent = ' '.repeat(Math.min(row.depth * 2, Math.max(0, w - 16)));
       grid.text(x, y + 1 + i, `${indent}${mark}${row.name}${row.isFolder ? '/' : ''}`, on ? `${t.strongAccent};7` : row.isFolder ? t.strong : t.text, w);
+      // The selected row stays one reversed style, tag and all.
+      if (fancy && kind && !on) grid.text(x + indent.length, y + 1 + i, tag, t.files[kind], w - indent.length);
       grid.area(x, y + 1 + i, w, 1, { type: 'panel', row: at });
     });
   }

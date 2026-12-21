@@ -75,7 +75,7 @@ test('the Fancy colours stand out from the background, in every area of every th
   for (const [theme] of SETTINGS.theme.options.filter(([name]) => name !== 'terminal')) {
     const t = createTheme(theme);
     for (const name of ['main', 'sidebar', 'dialog']) {
-      for (const [part, style] of Object.entries({ ...t[name].sections, ...t[name].tools })) {
+      for (const [part, style] of Object.entries({ ...t[name].sections, ...t[name].tools, ...t[name].files })) {
         const [, fr, fg, fb, br, bg, bb] = /38;2;(\d+);(\d+);(\d+);48;2;(\d+);(\d+);(\d+)/.exec(style).map(Number);
         const [hi, lo] = [light(fr, fg, fb), light(br, bg, bb)].sort((a, b) => b - a);
         // They colour borders, titles and icons, which need 3:1. The themes' own red is just above that in Nord.

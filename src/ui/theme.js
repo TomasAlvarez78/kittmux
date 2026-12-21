@@ -26,12 +26,18 @@ const terminal = { text: '', dim: '2', error: '31' };
 const TERMINAL_ACCENTS = { theme: 34, blue: 34, purple: 35, green: 32, orange: 33, pink: 95, teal: 36 };
 
 /**
- * The colours of the Fancy style: one for each part of the sidebar, and one for each AI tool. `color(name)` gives an
- * accent of the theme. Purple and pink are the same in some themes, so only purple is used.
+ * The colours of the Fancy style: one for each part of the sidebar, one for each AI tool, and one for each kind of file
+ * in the Files tab. `color(name)` gives an accent of the theme. Purple and pink are the same in some themes, so only
+ * purple is used.
  */
 const fancy = (color, waiting, done, dim) => ({
   sections: { workspaces: color('blue'), sessions: color('purple'), history: color('teal'), waiting, done, keys: color('orange') },
   tools: { claude: color('orange'), copilot: color('blue'), agy: color('green'), codex: color('purple'), shell: dim },
+  // The tags before files in the Files tab. There are more kinds than accents, so some share one.
+  files: {
+    js: color('orange'), ts: color('blue'), json: color('teal'), md: color('purple'), py: color('green'),
+    yaml: color('teal'), sh: color('green'), html: color('orange'), css: color('blue'), image: color('purple'), other: dim,
+  },
 });
 
 /** The last row while it shows a mode: every style is the same one. */

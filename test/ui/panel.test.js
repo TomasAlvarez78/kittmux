@@ -55,6 +55,45 @@ test('the position in a file is the one of the file on screen', () => {
   panel.close();
 });
 
+test('in the Fancy style, each file in Files has a tag for its kind', () => {
+  const panel = make({ 'code.js': '', 'notes.md': '', 'data.json': '', 'tool.py': '', 'PIC.PNG': '', LICENSE: '' });
+  fs.mkdirSync(path.join(panel.target.cwd, 'docs'));
+  panel.settings.values.note = false;
+  panel.show('files');
+  panel.view.index = 1; // code.js
+  const drawn = (theme) => {
+    const t = createTheme(theme).main;
+    const grid = new Grid(42, 14);
+    panel.draw(grid, t, { x: 1, y: 0, w: 40, h: 14 }, true);
+    const rows = Array.from({ length: 14 }, (_, y) => grid.chars.slice(y * 42, (y + 1) * 42).join(''));
+    const at = (text) => {
+      const y = rows.findIndex((r) => r.includes(text));
+      assert.ok(y >= 0, `${text}\n${rows.join('\n')}`);
+      return { x: rows[y].indexOf(text), style: grid.styles[y * 42 + rows[y].indexOf(text)] };
+    };
+    return { t, rows, at };
+  };
+  panel.settings.values.style = 'fancy';
+  for (const theme of ['terminal', 'nord']) {
+    const { t, rows, at } = drawn(theme);
+    for (const [text, kind] of [['md notes.md', 'md'], ['{} data.json', 'json'], ['py tool.py', 'py'], ['im PIC.PNG', 'image']]) {
+      assert.equal(at(text).style, t.files[kind], `${theme} ${text}`);
+      assert.notEqual(t.files[kind], t.text);
+    }
+    assert.equal(at('·· LICENSE').style, t.dim);
+    // The selected row is one reversed style, tag and name alike.
+    assert.match(at('js code.js').style, /;7$/);
+    assert.equal(at('js code.js').style, at('code.js').style);
+    assert.equal(at('docs/').x, at('code.js').x);
+    assert.match(rows.join('\n'), /▸ {2}docs\//);
+  }
+  panel.settings.values.style = 'plain';
+  const plain = drawn('terminal').rows.join('\n');
+  assert.match(plain, / {2}code\.js/);
+  assert.doesNotMatch(plain, /js code\.js|·· LICENSE/);
+  panel.close();
+});
+
 test('every tab stays inside its area at any size', () => {
   const panel = make({ 'a.md': '# T\n\n| a | b |\n|-|-|\n| c | d |', 'b.js': 'x\n'.repeat(50) });
   const plans = [1, 2].map((n) => ({ file: path.join(panel.target.cwd, 'a.md'), changed: n }));
@@ -80,6 +119,11 @@ test('every tab stays inside its area at any size', () => {
   panel.move('down');
   check();
   panel.toggleNote();
+  check();
+  // The Fancy style, with a tag before each file.
+  panel.settings.values.style = 'fancy';
+  panel.show('files');
+  panel.view.back(); // The list, not the file opened above.
   check();
   panel.close();
 });

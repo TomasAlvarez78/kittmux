@@ -303,8 +303,8 @@ export class Panel {
     } else if (writing) rows = total - 1;
     if (rows) this.#drawNote(grid, t, { x: inner.x, y: y + h - 1 - rows, w: inner.w, h: rows }, total, writing);
     const viewRows = rows ? total - rows - 2 : inner.h;
-    if (viewRows > 0) this.view?.draw(grid, t, { ...inner, h: viewRows }, this.focused && !writing);
     const fancy = this.settings.get('style') === 'fancy';
+    if (viewRows > 0) this.view?.draw(grid, t, { ...inner, h: viewRows }, this.focused && !writing, fancy);
     const hintEnd = grid.text(inner.x + (fancy ? 2 : 0), y + h - 1, (writing ? note : this.view)?.hint ?? '', t.dim, inner.w - (fancy ? 3 : 0));
     if (fancy) this.#drawBoxes(grid, t, { x, y, w, h }, { hintEnd, open, noteLine: rows ? y + h - 2 - rows : null });
   }
