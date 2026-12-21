@@ -10,10 +10,11 @@ names are on. The title row is drawn by `Renderer#drawPane`: number and tool, to
 What the logs hold today (read on this computer, and undocumented, so read with care):
 
 - Claude: each `assistant` line has `message.usage` with `input_tokens`, `cache_read_input_tokens` and
-  `cache_creation_input_tokens`. Their sum is what the request sent, which is the context used. Lines with
-  `isSidechain` are helpers. There is no window size and the `model` has no `[1m]` mark.
+  `cache_creation_input_tokens` (the last two may be missing, and count as 0). Their sum is what the request sent,
+  which is the context used. Lines with `isSidechain` are helpers. There is no window size and the `model` has no
+  `[1m]` mark.
 - Copilot: each `session.usage_record` line has `data.usage.inputTokens` and `data.usage.maxPromptTokens`, and
-  `interactionType: "conversation-agent"` for the main conversation.
+  `data.usage.interactionType: "conversation-agent"` for the main conversation.
 
 ## Goals / Non-Goals
 
@@ -26,27 +27,33 @@ What the logs hold today (read on this computer, and undocumented, so read with 
 
 ## Decisions
 
-- **`Talk` keeps `context`**, `{ used, size }` or null, reset with the rest when the log is another or written again.
-  `talk.measure(used, size)` sets it only for positive finite numbers, so a damaged line leaves the last good one. The
-  last line read wins, so `/clear` and compaction correct it with the next answer. Alternative: a separate reader per
-  tool. Rejected: it would read the same file twice.
+- **`Talk` keeps `context`**, the percent used, a whole number, or null, reset with the rest when the log is another
+  or written again. `talk.measure(used, size)` sets it to `Math.round(used / size * 100)` only for positive finite
+  numbers, so a damaged line leaves the last good one. The last line read wins, so `/clear` and compaction correct it
+  with the next answer. Alternative: a separate reader per tool. Rejected: it would read the same file twice.
 - **Claude's window** is 200k, or 1M once `used` is past 200k. Wrong only for a 1M session under 200k, which then
   shows more than it uses. The user chose this over a setting or tokens only.
-- **Copilot** reads `session.usage_record` only when `interactionType` is `conversation-agent`; `mentions` gains
+- **Copilot** reads `session.usage_record` only when `data.usage.interactionType` is `conversation-agent`; `mentions` gains
   `"session\.usage_record"`. Its window is `maxPromptTokens`.
-- **Refresh when names are off**: `Pane.findTopic(on, shared)` refreshes the talk whenever the session runs and its
-  tool has a talk, and only then decides whether a topic is shown. It returns whether the topic or the shown percent
-  changed, so `findTopics()` still asks for a frame only when something on screen changed. The Prompts tab already
-  refreshes the same object, so nothing else changes. `Pane.context` is the share, 0 to 1, or null.
-- **`src/ui/gauge.js`**: `gauge(share)` returns `{ text, filled, level }` (`level` is `done`, `working` or
-  `waiting`, the theme's green, yellow and red), and `drawGauge(grid, x, y, share, t, room)` draws
-  `■■■□□ 62% ` and returns the next x, or draws nothing and returns x when `room` is too small. Pure, in `ui`, so
-  it imports nothing and is tested alone. Squares: `Math.round(share * 5)`; percent: `Math.round(share * 100)`,
-  both capped at the full gauge.
-- **Order in the title row**: name, then the topic gets the room left after the status **and** the gauge, then
-  status, scroll mark, gauge, folder. Reserving the gauge's width with the status keeps a long topic from hiding it.
-  When even that doesn't fit, the gauge is drawn only if the room after the status allows it.
-- **Both styles**: the theme's Plain set has `done`, `working`, `waiting` and `dim`, so no theme change. The Plain
+- **Refresh when names are off**: `Pane.findTopic(on, shared)` refreshes the talk while the session runs if names are
+  on (as today) or the tool is marked `context: true` (Claude Code and Copilot), so Antigravity's shared history isn't
+  read every 2 seconds for nothing. Then it decides whether a topic is shown. `Pane.context` is a field, the percent
+  shown (or null), set only there, like `topic`. It returns whether the topic or the shown percent changed,
+  so `findTopics()` still asks for a frame only when something on screen changed. The field matters because the
+  Prompts tab refreshes the same `Talk` every second without asking for a frame when only the usage changed: a
+  getter over `talk.context` would already hold the new value, and the change would never be drawn.
+- **`src/ui/gauge.js`**: `gauge(percent)` returns `{ text, filled, level }`, all from the one rounded percent, so
+  comparing that number is enough to know the gauge changed: `filled` is `Math.round(percent / 20)`, `level` is
+  `done` below 50, `working` up to 80 and `waiting` above (the theme's green, yellow and red); `filled` is capped at
+  the full gauge while the text shows the real percent. `drawGauge(grid, x, y, percent, t, room)` draws `■■■□□ 62% `
+  and returns the next x, or draws nothing and returns x when `room` is too small. The percent is in the dim style.
+  Pure, in `ui`, so it imports nothing and is tested alone.
+- **Order in the title row**, only for a pane whose `context` isn't null (others are drawn as today): name, then the
+  topic gets the room left after the status **and** the gauge, then status, scroll mark, gauge, folder. Reserving the
+  gauge's width with the status keeps a long topic from hiding it. When even that doesn't fit, the gauge is drawn only
+  if the room after the status allows it.
+- **Both styles**: every theme has `done`, `working`, `waiting` and `dim` (the terminal's own colours in the
+  Terminal theme, the palette's otherwise), so no theme change. The Plain
   snapshot's sessions have no logs, so it doesn't change.
 
 ## Risks / Trade-offs

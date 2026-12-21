@@ -10,7 +10,7 @@ session's status, but not how full its context is, so the user only finds out by
 - The title row of each Claude Code and Copilot session shows how much of its context window is used: five squares,
   filled for each fifth used, and the percent, such as `■■■□□ 62%`.
 - The filled squares are green below 50%, yellow from 50% to 80%, and red above 80%. The empty ones are dim. Both
-  styles show it; Plain uses the terminal's own green, yellow and red.
+  styles show it, in the theme's own green, yellow and red.
 - The number comes from the log the tool already writes, which kittmux already reads for names and the Prompts tab:
   the size of the last request of the main conversation. Copilot's log also says how big its window is. Claude's log
   doesn't, so it counts as 200k tokens, or 1M once the conversation is past 200k.
@@ -46,6 +46,7 @@ None.
 - `src/agents/shared/talk.js`: keeps the last context size read from the log.
 - `src/agents/claude/talk.js`, `src/agents/copilot/talk.js`: read the size from their logs.
 - `src/app/pane.js`: looks at the log every few seconds also when automatic names are off.
+- `src/agents/claude/index.js`, `src/agents/copilot/index.js`: say that their logs give the context used.
 - `src/ui/gauge.js` (new): draws the squares and the percent.
 - `src/app/renderer.js`: a few lines in the title row. The `fancy-colours` change being written in parallel also
   changes the title row, so whichever is merged second is rebased on the other.
