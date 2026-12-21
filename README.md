@@ -140,7 +140,9 @@ the panel. While you're in it, Ctrl+B then `z` makes it wide. In a narrow window
 hides it.
 
 - **Files:** the session's folder, read-only. Markdown is formatted. `.` shows hidden files, and backspace goes
-  back from a file to the list. Files over 1 MB and files that aren't text aren't shown.
+  back from a file to the list. Files over 1 MB and files that aren't text aren't shown. In the
+  [Fancy style](#fancy-style), a coloured tag before each file says its kind: `js`, `ts`, `{}` (JSON), `md`, `py`,
+  `ym` (YAML), `sh`, `<>` (HTML), `cs` (CSS), `im` (images), and `··` for anything else.
 - **Plan:** the plan written by the session's tool, updated as it changes. Works with Claude Code, Copilot and
   Antigravity. Antigravity doesn't say which conversation a session is in, so with two of them in one folder you
   see the plan of the one used last, unless you opened them from the history. Claude's and
@@ -244,8 +246,8 @@ from those that are done:
 ```
 
 Each pane's title takes the colour of its AI tool, with a thicker line on the one you're in. The side panel and the
-to-do get boxes, and the last row counts the sessions waiting, done and working. Nothing moves. Where there isn't room
-for the boxes, that part is drawn as in the Plain style.
+to-do get boxes, each file in the Files tab gets a tag for its kind, and the last row counts the sessions waiting,
+done and working. Nothing moves. Where there isn't room for the boxes, that part is drawn as in the Plain style.
 
 ### Kitty mode
 

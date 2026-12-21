@@ -6,7 +6,7 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 In README.md, add to the Files bullet that the Fancy style shows a tag for each file's kind, with the list of tags, and mention the tags where README describes the Fancy style. Verify: `npm test` passes. Commit `docs: describe the file kind tags in Files`.
+- [x] 2.1 In README.md, add to the Files bullet that the Fancy style shows a tag for each file's kind, with the list of tags, and mention the tags where README describes the Fancy style. Verify: `npm test` passes. Commit `docs: describe the file kind tags in Files`.
 
 ## Workflow follow-up
 
