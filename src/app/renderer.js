@@ -1,5 +1,6 @@
 import { drawCat, meow } from '../ui/cats.js';
 import { drawKeyMenu } from '../ui/dialogs/index.js';
+import { drawGauge, gauge } from '../ui/gauge.js';
 import { Grid, diff, fit } from '../ui/render.js';
 import { STATUS, drawSidebar, waitingSessions } from '../ui/sidebar/index.js';
 import { createTheme } from '../ui/theme.js';
@@ -179,10 +180,12 @@ export class Renderer {
     for (let x = rect.x; x < rect.x + rect.w; x++) grid.set(x, rect.y, '─', line);
     if (fancy) this.#drawBox(grid, rect, line);
     let x = grid.text(rect.x + edge, rect.y, ` ${order.indexOf(id) + 1} ${pane.name} `, nameStyle, Math.max(0, rect.w - 2 * edge));
-    const room = right - x - label.length - 5; // The status is worth more than the topic.
+    const used = pane.context === null ? 0 : gauge(pane.context).text.length + 1;
+    const room = right - x - label.length - 5 - used; // The status and the context are worth more than the topic.
     if (pane.title !== pane.name && room > 8) x = grid.text(x, rect.y, `· ${fit(pane.title, room - 3)} `, on ? t.strong : t.text);
     x = grid.text(x, rect.y, label ? `${icon} ${label} ` : `${icon} `, t[style], Math.max(0, right - x));
     if (pane.scroll) x = grid.text(x, rect.y, `↑${pane.scroll} `, t.note, Math.max(0, right - x));
+    if (pane.context !== null) x = drawGauge(grid, x, rect.y, pane.context, t, right - x);
     if (right - x > 6) grid.text(x, rect.y, `${fit(pane.cwd, right - x - 1, true)} `, t.dim);
 
     const inner = this.placement.inside(rect);

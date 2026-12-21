@@ -215,6 +215,40 @@ test('sessions are named by what they are about, unless the user names them', un
   await s.quits();
 });
 
+test('a session\'s title row shows how much of its context is used', unix, async () => {
+  const { dir, open } = setup();
+  const proj = fs.realpathSync(path.join(dir, 'proj'));
+  const s = open('claude');
+  await s.sees(/args: --session-id/);
+  const { conversation } = s.saved().workspaces[0].panes[0];
+  const logs = path.join(dir, '.claude', 'projects', proj.replace(/[^a-zA-Z0-9]/g, '-'));
+  const log = path.join(logs, `${conversation}.jsonl`);
+  const answer = (tokens) => `${JSON.stringify({ type: 'assistant', message: { content: [], usage: { input_tokens: 2, cache_read_input_tokens: tokens - 2 } } })}\n`;
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(log, `${JSON.stringify({ type: 'user', cwd: proj, message: { content: 'can you look at the parser of config.yaml please' } })}\n`);
+  await s.sees(/1 Claude Code · \S+.* ○ idle/); // The log was read, and there's no answer yet.
+  assert.doesNotMatch(s.screen(), /[■□]/);
+  fs.appendFileSync(log, answer(124_000));
+  await s.sees(/○ idle ■■■□□ 62% /);
+  await s.click('⚙ Settings');
+  await s.click('Name sessions by topic');
+  await s.keys('\x1b');
+  await s.sees(/▎1 +○ Claude Code/);
+  fs.appendFileSync(log, answer(160_000));
+  await s.sees(/1 Claude Code ○ idle ■■■■□ 80% /); // Also with automatic names off.
+  // The Prompts tab reads the same log on its own, and only an answer's text makes it draw.
+  await s.keys('\x02', 'm');
+  await s.sees(/Prompts[^]*can you look at the/);
+  fs.appendFileSync(log, answer(190_000));
+  await s.sees(/○ idle ■■■■■ 95% /);
+  await s.keys('\x02', 'm');
+  s.resize(30, 30);
+  await s.sees(/1 Claude Code ○ idle/);
+  await sleep(300);
+  assert.doesNotMatch(s.screen(), /[■□]/); // A narrow pane keeps the status.
+  await s.quits();
+});
+
 test('a split goes to the right or below, as chosen after the tool', unix, async () => {
   const { open } = setup();
   const s = open('shell');

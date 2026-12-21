@@ -38,6 +38,7 @@ export class Pane extends EventEmitter {
     this.exact = exact === true; // Chosen from the history, so it's the tool's own id.
     this.label = typeof label === 'string' ? cleanName(label) : ''; // The name the user gave it.
     this.topic = ''; // The name kittmux gave it. Not saved, because it comes from the conversation.
+    this.context = null; // The percent of its context window shown, kept here because the Prompts tab reads the same talk.
     this.talk = new Talk();
     this.session = null;
     this.since = 0; // When its conversation started, or 0 if it continues an older one.
@@ -58,17 +59,22 @@ export class Pane extends EventEmitter {
     return this.label || this.topic || this.name;
   }
 
-  /** Finds out what its conversation is about, or forgets it with `on` false. Returns whether that changed. */
+  /**
+   * Finds out what its conversation is about, or forgets it with `on` false, and how full its context is.
+   * Returns whether either changed.
+   */
   findTopic(on, shared) {
-    const before = this.topic;
+    const { topic, context } = this;
     // With two Antigravity sessions in one folder, there's no telling which conversation is whose.
-    if (!on || !this.agent?.talk || (shared && !this.exact && this.agent.sharedHint)) this.topic = '';
-    else if (this.session) {
+    const named = on && this.agent?.talk && !(shared && !this.exact && this.agent.sharedHint);
+    if (this.session && (named || this.agent?.context)) {
       this.follow();
       this.talk.refresh(this);
-      this.topic = this.talk.title || nameFrom(this.talk.prompts.map((p) => p.text));
     }
-    return this.topic !== before;
+    if (!named) this.topic = '';
+    else if (this.session) this.topic = this.talk.title || nameFrom(this.talk.prompts.map((p) => p.text));
+    this.context = this.agent?.context ? this.talk.context : null;
+    return this.topic !== topic || this.context !== context;
   }
 
   get folder() {

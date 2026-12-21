@@ -88,7 +88,7 @@ export class Workspaces {
     this.save();
   }
 
-  /** Names the sessions by what they're about. Returns whether a name changed. */
+  /** Names the sessions by what they're about, and finds how full their context is. Returns whether either changed. */
   findTopics() {
     const on = this.settings.get('topics');
     return this.allPanes().map((pane) => pane.findTopic(on, this.isShared(pane))).includes(true);
